@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}概览{% endblock %}
 {% block content %}
-{% if msg %}<div class="notice success">{{ msg }}</div>{% endif %}
-{% if error %}<div class="notice error">{{ error }}</div>{% endif %}
+{% if msg %}<div class="notice success" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
 
 <div class="guide-backdrop" id="guide-modal"
      data-open-step="{{ 2 if guide else (1 if first_visit or client_count == 0 or request.query_params.get('guide_error') else 0) }}"
@@ -163,6 +163,7 @@
   <div class="stat">
     <span>服务状态</span>
     <strong class="state-{{ 'ok' if ready else 'bad' }}">
+      <span class="status-dot {{ 'ok' if ready else 'bad' }}" aria-hidden="true"></span>
       {% if not active_count %}未启动{% elif not running %}未运行{% elif sni_broken %}需处理{% else %}运行中{% endif %}
     </strong>
   </div>
@@ -223,7 +224,7 @@
     <dt>连接方式</dt>
     <dd>
       {% for protocol in protocols %}
-      <div>{{ protocol.simple_name }} <span class="kv-muted">{{ protocol.tech_name }} · {{ protocol.port }}/{{ protocol.proto|upper }}</span></div>
+      <div class="kv-protocol-row">{{ protocol.simple_name }} <span class="kv-muted">{{ protocol.tech_name }} · {{ protocol.port }}/{{ protocol.proto|upper }}</span></div>
       {% endfor %}
     </dd>
     <dt>需放行端口</dt>

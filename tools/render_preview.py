@@ -19,9 +19,17 @@ import sys
 import tempfile
 from pathlib import Path
 
+import types
+
 ROOT = Path(__file__).resolve().parent.parent
 # 让 `import app.*` 可用 —— 必须在任何 app 导入之前执行
 sys.path.insert(0, str(ROOT))
+if sys.platform == 'win32' and 'fcntl' not in sys.modules:
+    _fcntl = types.ModuleType('fcntl')
+    _fcntl.LOCK_EX = 2
+    _fcntl.LOCK_UN = 8
+    _fcntl.flock = lambda *a, **k: None
+    sys.modules['fcntl'] = _fcntl
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / 'docs' / 'images'
 
 # 演示数据：用一个不存在的域名和占位 IP，避免把真实部署信息写进仓库。
@@ -38,9 +46,15 @@ DEMO = {
 CHROME_CANDIDATES = [
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    r'C:\Program Files\Google\Chrome\Application\chrome.exe',
+    r'C:\Program Files (x86)\Google\Chrome\Application\chrome.exe',
+    r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe',
+    r'C:\Program Files\Microsoft\Edge\Application\msedge.exe',
     shutil.which('google-chrome') or '',
     shutil.which('chromium') or '',
     shutil.which('chromium-browser') or '',
+    shutil.which('chrome') or '',
+    shutil.which('msedge') or '',
 ]
 
 
@@ -73,8 +87,8 @@ def render_html(name, template, ctx_builder, css, js=''):
 
     ctx = ctx_builder()
     html = env.get_template(template).render(**ctx)
-    html = html.replace('<link rel="stylesheet" href="/assets/app.css?v=20261009a">',
-                        f'<style>{css}</style>')
+    html = re.sub(r'<link rel="stylesheet" href="/assets/app\.css[^"]*">',
+                  f'<style>{css}</style>', html)
     html = re.sub(r'<script src="/assets/app\.js[^"]*"></script>',
                   f'<script>{js}</script>' if js else '', html)
     # 去掉对图标文件的引用（预览图里不需要，缺失也无妨）
@@ -99,8 +113,8 @@ def shoot(chrome, html_path, out_png, size='1200x900'):
     subprocess.run([chrome, '--headless', '--disable-gpu', '--no-sandbox',
                     '--hide-scrollbars', '--force-device-scale-factor=2',
                     f'--window-size={size}',
-                    '--default-background-color=FFFFFFFF',
-                    f'--screenshot={out_png}', f'file://{html_path}'],
+                    '--default-background-color=FFF5F5F7',
+                    f'--screenshot={out_png}', Path(html_path).resolve().as_uri()],
                    check=True, capture_output=True, timeout=120)
 
 
@@ -134,23 +148,12 @@ def main():
         ctx.update(extra or {})
         return ctx
 
-    # --- 登录页 ---
-    login = f'''<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8">
-<title>NodePanel 登录</title><style>{css}</style></head><body>
-<div class="page-shell" style="max-width:420px;padding-top:80px">
-  <h1 style="text-align:center;margin-bottom:6px">节点面板</h1>
-  <p class="kv-muted" style="text-align:center;margin-bottom:28px">请输入管理账号登录</p>
-  <div class="card"><div style="padding:26px 24px">
-    <div class="field"><label>账号</label>
-      <input value="admin" readonly></div>
-    <div class="field"><label>密码</label>
-      <div class="password-input"><input type="password" value="demo-password" readonly>
-      <button type="button">显示</button></div></div>
-    <button class="button primary" style="width:100%">登录</button>
-  </div></div>
-</div></body></html>'''
-    (OUT / '.login.html').write_text(login, encoding='utf-8')
-    shoot(chrome, OUT / '.login.html', OUT / 'login.png', '900x700')
+    # --- 登录页（用真实 login.html 模板渲染）---
+    html_login = render_html('login', 'login.html', lambda: {
+        'login_path': '/login-demo',
+        'error': '',
+    }, css, js)
+    shoot(chrome, html_login, OUT / 'login.png', '900x700')
     print('  ✅ login.png')
 
     # --- 设置页（截「高级设置」里的出口配置）---

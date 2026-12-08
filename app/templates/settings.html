@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 {% block title %}设置{% endblock %}
 {% block content %}
-{% if msg %}<div class="notice success">{{ msg }}</div>{% endif %}
-{% if error %}<div class="notice error">{{ error }}</div>{% endif %}
+{% if msg %}<div class="notice success" role="status">{{ msg }}</div>{% endif %}
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
 
 <div class="page-head">
   <h1>设置</h1>
@@ -85,23 +85,38 @@
       <div class="rescue-list">
         <div class="rescue-row">
           <span>重置密码</span>
-          <code id="cmd-reset-pw" data-copy-target="cmd-reset-pw">nodepanel reset-password</code>
+          <button class="rescue-cmd" type="button" data-copy-target="cmd-reset-pw" title="复制重置密码命令">
+            <span id="cmd-reset-pw">nodepanel reset-password</span>
+            <span class="rescue-cmd-hint" data-copy-hint>复制</span>
+          </button>
         </div>
         <div class="rescue-row">
           <span>查看登录地址</span>
-          <code id="cmd-info" data-copy-target="cmd-info">nodepanel info</code>
+          <button class="rescue-cmd" type="button" data-copy-target="cmd-info" title="复制查看登录地址命令">
+            <span id="cmd-info">nodepanel info</span>
+            <span class="rescue-cmd-hint" data-copy-hint>复制</span>
+          </button>
         </div>
         <div class="rescue-row">
           <span>修改端口</span>
-          <code id="cmd-set-port" data-copy-target="cmd-set-port">nodepanel set-port</code>
+          <button class="rescue-cmd" type="button" data-copy-target="cmd-set-port" title="复制修改端口命令">
+            <span id="cmd-set-port">nodepanel set-port</span>
+            <span class="rescue-cmd-hint" data-copy-hint>复制</span>
+          </button>
         </div>
         <div class="rescue-row">
           <span>备份</span>
-          <code id="cmd-backup" data-copy-target="cmd-backup">nodepanel backup</code>
+          <button class="rescue-cmd" type="button" data-copy-target="cmd-backup" title="复制备份命令">
+            <span id="cmd-backup">nodepanel backup</span>
+            <span class="rescue-cmd-hint" data-copy-hint>复制</span>
+          </button>
         </div>
         <div class="rescue-row">
           <span>恢复</span>
-          <code id="cmd-restore" data-copy-target="cmd-restore">nodepanel restore</code>
+          <button class="rescue-cmd" type="button" data-copy-target="cmd-restore" title="复制恢复命令">
+            <span id="cmd-restore">nodepanel restore</span>
+            <span class="rescue-cmd-hint" data-copy-hint>复制</span>
+          </button>
         </div>
       </div>
     </section>

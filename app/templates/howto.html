@@ -3,10 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light">
+  <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
   <title>开始连接｜节点面板</title>
-  <link rel="stylesheet" href="{{ static_path }}/app.css?v=20261009a">
+  <link rel="stylesheet" href="{{ static_path }}/app.css?v=20261208a">
 </head>
 <body class="howto-page">
   {% macro app_setup(app, recommended=false) %}
@@ -153,6 +153,7 @@
 
     <p class="howto-privacy">连接链接只发给要使用这个 VPN 的人。</p>
   </main>
-  <script src="{{ static_path }}/app.js?v=20261009a"></script>
+  <div class="sr-only" aria-live="polite" id="live-announcer"></div>
+  <script src="{{ static_path }}/app.js?v=20261208a"></script>
 </body>
 </html>

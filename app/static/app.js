@@ -29,20 +29,73 @@ async function copyValue(value) {
   return fallbackCopy(value);
 }
 
+function announce(text) {
+  const region = document.getElementById("live-announcer");
+  if (!region) return;
+  region.textContent = "";
+  window.requestAnimationFrame(() => {
+    region.textContent = text;
+  });
+}
+
+/* Scroll-edge elevation on the frosted sticky header (Apple Liquid Glass). */
+(function () {
+  const header = document.querySelector(".site-header");
+  if (!header) return;
+  let ticking = false;
+  function update() {
+    header.classList.toggle("is-scrolled", window.scrollY > 4);
+    ticking = false;
+  }
+  window.addEventListener("scroll", () => {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(update);
+    }
+  }, { passive: true });
+  update();
+})();
+
+/* Unified copy handler: supports inputs, pre/code blocks, and #id or bare id. */
 document.querySelectorAll("[data-copy-target]").forEach((button) => {
   button.addEventListener("click", async () => {
-    const input = document.getElementById(button.dataset.copyTarget);
-    const original = button.textContent;
-    const title = button.title;
-    const copied = input ? await copyValue(input.value) : false;
-    button.textContent = copied ? "已复制" : "失败";
+    const rawTarget = (button.dataset.copyTarget || "").replace(/^#/, "");
+    const target = rawTarget ? document.getElementById(rawTarget) : null;
+    const text = target
+      ? (typeof target.value === "string" ? target.value : (target.textContent || "").trim())
+      : "";
+    const copied = text ? await copyValue(text) : false;
+
+    const hintEl = button.querySelector("[data-copy-hint]");
+    const labelTarget = hintEl || button;
+    const original = button.dataset.copyOrig || labelTarget.textContent;
+    button.dataset.copyOrig = original;
+    const origTitle = button.dataset.copyOrigTitle !== undefined
+      ? button.dataset.copyOrigTitle
+      : button.title;
+    button.dataset.copyOrigTitle = origTitle;
+
+    if (button._copyTimer) window.clearTimeout(button._copyTimer);
+
+    labelTarget.textContent = copied ? "已复制" : "失败";
+    button.classList.toggle("is-copied", copied);
     button.title = copied ? "已复制" : "复制失败，请手动选中";
-    button.setAttribute("aria-label", button.title);
-    window.setTimeout(() => {
-      button.textContent = original;
-      button.title = title;
-      button.setAttribute("aria-label", title);
-    }, 1600);
+    if (!hintEl) button.setAttribute("aria-label", button.title);
+    announce(copied ? "已复制到剪贴板" : "复制失败，请手动选中");
+
+    button._copyTimer = window.setTimeout(() => {
+      labelTarget.textContent = original;
+      button.classList.remove("is-copied");
+      button.title = origTitle;
+      if (!hintEl && origTitle) button.setAttribute("aria-label", origTitle);
+    }, 1800);
+  });
+});
+
+/* CSP-safe select-all for read-only export parameter inputs. */
+document.querySelectorAll("[data-select-on-click]").forEach((input) => {
+  input.addEventListener("click", () => {
+    if (typeof input.select === "function") input.select();
   });
 });
 
@@ -71,11 +124,14 @@ document.querySelectorAll("[data-toggle-target]").forEach((button) => {
 });
 
 document.querySelectorAll("[data-password-toggle]").forEach((button) => {
+  button.setAttribute("aria-pressed", "false");
   button.addEventListener("click", () => {
     const input = document.getElementById(button.dataset.passwordToggle);
     if (!input) return;
-    input.type = input.type === "password" ? "text" : "password";
-    button.textContent = input.type === "password" ? "显示" : "隐藏";
+    const showing = input.type === "password";
+    input.type = showing ? "text" : "password";
+    button.textContent = showing ? "隐藏" : "显示";
+    button.setAttribute("aria-pressed", showing ? "true" : "false");
   });
 });
 
