@@ -1,0 +1,45 @@
+name: Build, Test & Release (Go)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run unit & integration tests
+        env:
+          CGO_ENABLED: "0"
+        run: go test -v ./...
+
+      - name: Cross-compile static binaries & SHA256SUMS
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          mkdir -p dist
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/nodepanel-linux-amd64 ./cmd/nodepanel
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/nodepanel-linux-arm64 ./cmd/nodepanel
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/nodepanel-windows-amd64.exe ./cmd/nodepanel
+          (cd dist && sha256sum nodepanel-linux-amd64 nodepanel-linux-arm64 nodepanel-windows-amd64.exe > SHA256SUMS.txt)
+          ls -lh dist/
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: NodePanel ${{ github.ref_name }}
+          generate_release_notes: true
+          files: dist/*
