@@ -27,14 +27,13 @@
       <a href="./settings.html" class="">设置</a>
     </nav>
     <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="demo">
+      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
       <button class="logout-link" type="submit">退出</button>
     </form>
   </header>
 
   <main class="page-shell">
     
-
 <section class="card">
   <header class="card-head">
     <h1>中转接入参数</h1>
@@ -44,77 +43,56 @@
       本机已作为<b>落地机</b>准备好。把下面这些值填到<b>入口机</b>的
       「中转/落地 → 中转落地」里，那台机器上的用户流量就会经过本机出网。
     </p>
-    <p class="kv-muted export-meta">协议：<b>VLESS + REALITY + Vision</b> · 中转用户：<b>entry</b></p>
+    <p class="kv-muted export-meta">协议：<b>VLESS &#43; REALITY &#43; Vision</b> · 中转用户：<b>entry</b></p>
 
     <div class="export-table">
       
       <div class="export-row">
-        <div class="export-label">
-          <code>uplink_type</code>
-        </div>
+        <div class="export-label"><code>uplink_type</code></div>
         <div class="export-value">
-          <input type="text" value="vless-reality" readonly
-                 data-select-on-click aria-label="uplink_type">
+          <input type="text" value="vless-reality" readonly data-select-on-click aria-label="uplink_type">
         </div>
       </div>
       
       <div class="export-row">
-        <div class="export-label">
-          <code>uplink_server</code>
-        </div>
+        <div class="export-label"><code>uplink_server</code></div>
         <div class="export-value">
-          <input type="text" value="panel.example.com" readonly
-                 data-select-on-click aria-label="uplink_server">
+          <input type="text" value="panel.example.com" readonly data-select-on-click aria-label="uplink_server">
         </div>
       </div>
       
       <div class="export-row">
-        <div class="export-label">
-          <code>uplink_port</code>
-        </div>
+        <div class="export-label"><code>uplink_port</code></div>
         <div class="export-value">
-          <input type="text" value="443" readonly
-                 data-select-on-click aria-label="uplink_port">
+          <input type="text" value="443" readonly data-select-on-click aria-label="uplink_port">
         </div>
       </div>
       
       <div class="export-row">
-        <div class="export-label">
-          <code>uplink_uuid</code>
-        </div>
+        <div class="export-label"><code>uplink_uuid</code></div>
         <div class="export-value">
-          <input type="text" value="00000000-0000-4000-8000-000000000001" readonly
-                 data-select-on-click aria-label="uplink_uuid">
+          <input type="text" value="f3da86e7-79b8-444c-af1e-3cbbf039058e" readonly data-select-on-click aria-label="uplink_uuid">
         </div>
       </div>
       
       <div class="export-row">
-        <div class="export-label">
-          <code>uplink_sni</code>
-        </div>
+        <div class="export-label"><code>uplink_sni</code></div>
         <div class="export-value">
-          <input type="text" value="www.example-cdn.com" readonly
-                 data-select-on-click aria-label="uplink_sni">
+          <input type="text" value="www.example-cdn.com" readonly data-select-on-click aria-label="uplink_sni">
         </div>
       </div>
       
       <div class="export-row">
-        <div class="export-label">
-          <code>uplink_public_key</code>
-        </div>
+        <div class="export-label"><code>uplink_public_key</code></div>
         <div class="export-value">
-          <input type="text" value="DEMOpubKEYplaceholderDEMOpubKEYplaceholder12" readonly
-                 data-select-on-click aria-label="uplink_public_key">
+          <input type="text" value="DEMOpubKEYplaceholderDEMOpubKEYplaceholder12" readonly data-select-on-click aria-label="uplink_public_key">
         </div>
       </div>
       
       <div class="export-row">
-        <div class="export-label">
-          <code>uplink_short_id</code>
-        </div>
+        <div class="export-label"><code>uplink_short_id</code></div>
         <div class="export-value">
-          <input type="text" value="a1b2c3d4" readonly
-                 data-select-on-click aria-label="uplink_short_id">
+          <input type="text" value="a1b2c3d4" readonly data-select-on-click aria-label="uplink_short_id">
         </div>
       </div>
       
@@ -123,27 +101,24 @@
     <details class="export-json">
       <summary>一次性复制全部（按入口机的字段名）</summary>
       <pre id="export-json-text">{
-  &#34;uplink_type&#34;: &#34;vless-reality&#34;,
-  &#34;uplink_server&#34;: &#34;panel.example.com&#34;,
   &#34;uplink_port&#34;: &#34;443&#34;,
-  &#34;uplink_uuid&#34;: &#34;00000000-0000-4000-8000-000000000001&#34;,
-  &#34;uplink_sni&#34;: &#34;www.example-cdn.com&#34;,
   &#34;uplink_public_key&#34;: &#34;DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&#34;,
-  &#34;uplink_short_id&#34;: &#34;a1b2c3d4&#34;
+  &#34;uplink_server&#34;: &#34;panel.example.com&#34;,
+  &#34;uplink_short_id&#34;: &#34;a1b2c3d4&#34;,
+  &#34;uplink_sni&#34;: &#34;www.example-cdn.com&#34;,
+  &#34;uplink_type&#34;: &#34;vless-reality&#34;,
+  &#34;uplink_uuid&#34;: &#34;f3da86e7-79b8-444c-af1e-3cbbf039058e&#34;
 }</pre>
-      <button class="button secondary compact" type="button"
-              data-copy-target="export-json-text">复制 JSON</button>
+      <button class="button secondary compact" type="button" data-copy-target="export-json-text">复制 JSON</button>
     </details>
 
     <div class="export-notes">
       <h2>注意事项</h2>
       <ul>
         
-        <li>把下面的参数原样填到入口机的「中转/落地 → 中转落地」里，在那台机器上保存即可。</li>
+        <li>把下面的参数原样填到入口机的「中转/落地 → 中转落地」里，保存即可生效。</li>
         
-        <li>「日常连接」走 TCP，UDP 不会经过本机；如需放行 UDP 请改用「弱网连接」(Hysteria2)。</li>
-        
-        <li>本机的伪装域名或 REALITY 密钥以后如果变了，入口机需要重新填写。</li>
+        <li>入口机在本机上的身份是用户 entry：在「用户」页暂停或重置它，入口机会立刻断开。</li>
         
       </ul>
     </div>
@@ -151,7 +126,6 @@
     <a class="button secondary compact" href="./egress.html">返回中转/落地</a>
   </div>
 </section>
-
 
   </main>
 
@@ -191,6 +165,6 @@
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
   <script src="./assets/app.js?v=20261208a"></script>
-  <script src="./assets/demo.js?v=20261208a"></script>
+  <script src="./assets/demo.js" defer></script>
 </body>
 </html>

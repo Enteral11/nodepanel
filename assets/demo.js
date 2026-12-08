@@ -1,6 +1,5 @@
-/* Static demo interaction handler for GitHub Pages preview */
+/* Static demo interaction handler for NodePanel v2.1.0 GitHub Pages preview */
 (function () {
-  // Auto-open user card if ?open=name is present
   const params = new URLSearchParams(window.location.search);
   const openName = params.get("open");
   if (openName) {
@@ -26,14 +25,20 @@
     el.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  document.querySelectorAll("[data-demo-backup='1']").forEach((a) => {
+    a.addEventListener("click", (e) => {
+      e.preventDefault();
+      showDemoNotice("在线演示模式：已模拟导出 WAL 安全热备份快照（nodepanel-backup.db）。");
+    });
+  });
+
   document.querySelectorAll("form").forEach((form) => {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       const action = form.getAttribute("action") || "";
       const btn = form.querySelector("button[type='submit']");
-      if (btn) {
-        btn.disabled = false;
-      }
+      if (btn) btn.disabled = false;
+
       if (action === "/logout") {
         window.location.href = "./login.html";
         return;
@@ -58,15 +63,23 @@
         const input = form.querySelector("input[name='name']");
         const name = (input?.value || "").trim() || "new_user";
         if (input) input.value = "";
-        showDemoNotice("在线演示模式：已模拟添加用户「" + name + "」（演示站不写入真实服务器）。");
+        showDemoNotice("在线演示模式：已模拟添加用户「" + name + "」及其流量配额/有效期。");
+        return;
+      }
+      if (action.endsWith("/limits")) {
+        showDemoNotice("在线演示模式：流量配额与到期日期已模拟更新（超限后将自动暂停）。");
         return;
       }
       if (action === "/egress") {
-        showDemoNotice("在线演示模式：出网策略已模拟保存并生效（演示站不会修改真实配置）。");
+        showDemoNotice("在线演示模式：出网策略已模拟保存并生效（演示站不修改真实配置）。");
+        return;
+      }
+      if (action === "/settings/restore") {
+        showDemoNotice("在线演示模式：备份文件校验通过并已模拟恢复数据库。");
         return;
       }
       if (action === "/settings/update") {
-        showDemoNotice("在线演示模式：当前已是最新版本 v2.0.0 (Go)。");
+        showDemoNotice("在线演示模式：当前已是最新版本 v2.1.0 (Go)。");
         return;
       }
       showDemoNotice("在线演示模式：操作已模拟提交（演示站不修改真实服务器状态）。");

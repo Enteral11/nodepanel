@@ -27,7 +27,7 @@
       <a href="./settings.html" class="active" aria-current="page">设置</a>
     </nav>
     <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="demo">
+      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
       <button class="logout-link" type="submit">退出</button>
     </form>
   </header>
@@ -46,7 +46,7 @@
     <header class="card-head"><h2>管理账号</h2></header>
     <form class="card-body settings-form" method="post" action="/settings/account"
           data-confirm="保存后需要用新的账号信息重新登录。确定保存吗？">
-      <input type="hidden" name="csrf_token" value="demo">
+      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
       <div class="field">
         <label for="admin-username">账号</label>
         <input id="admin-username" name="username" value="admin" maxlength="32"
@@ -80,14 +80,14 @@
       <dl class="kv">
         <dt>登录地址</dt>
         <dd class="share-line">
-          <input id="login-url" value="https://panel.example.com:20001/login-xxxxxxxx" readonly aria-label="管理页面登录地址">
+          <input id="login-url" value="https://panel.example.com:2083/login" readonly aria-label="管理页面登录地址">
           <button class="icon-button" type="button" data-copy-target="login-url"
                   title="复制登录地址" aria-label="复制登录地址">复制</button>
         </dd>
         <dt>服务器地址</dt><dd><code>panel.example.com</code></dd>
-        <dt>面板端口</dt><dd><code>20001</code> <span class="kv-muted">HTTPS，面板与订阅共用</span></dd>
+        <dt>面板端口</dt><dd><code>2083</code> <span class="kv-muted">HTTPS，面板与订阅共用</span></dd>
         <dt>需放行端口</dt>
-        <dd><code>443/TCP</code> <code>443/UDP</code> <code>80/TCP</code> <code>20001/TCP</code></dd>
+        <dd><code>443/TCP</code> <code>443/UDP</code> <code>80/TCP</code> <code>2083/TCP</code></dd>
         <dt>伪装域名</dt><dd><code>www.example-cdn.com</code></dd>
       </dl>
     </section>
@@ -95,19 +95,37 @@
     <section class="card">
       <header class="card-head"><h2>版本更新</h2></header>
       <form class="card-body settings-form" method="post" action="/settings/update" data-wait-form
-            data-confirm="更新约需 2～5 分钟，期间管理页面会暂时打不开，已连接的设备可能断开几秒后自动恢复。账号密码、用户和订阅链接都不会变；更新失败会自动恢复原版本。确定现在更新吗？">
-        <input type="hidden" name="csrf_token" value="demo">
+            data-confirm="更新约需 1～2 分钟，期间管理页面会暂时打不开，已连接的设备可能断开几秒后自动恢复。账号密码、用户和订阅链接都不会变。确定现在更新吗？">
+        <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
         <div class="inline-setting update-setting">
           <div>
-            <strong>当前版本 v2.0.0 (Go)</strong>
+            <strong>当前版本 v2.1.0 (Go)</strong>
             
-            <p class="kv-muted">已是最新版本</p>
-            <p class="kv-muted">上次检查：2026-12-08 21:40:00</p>
+            <p class="kv-muted">更新期间账号密码、用户和订阅链接都不会变。</p>
             
           </div>
           <button class="button secondary compact" type="submit" data-wait-text="正在启动…">检查并更新</button>
         </div>
       </form>
+    </section>
+
+    <section class="card">
+      <header class="card-head"><h2>备份与恢复</h2></header>
+      <div class="backup-stack">
+        <div class="backup-row">
+          <div>
+            <strong>下载完整备份</strong>
+            <p class="kv-muted">导出包含全部用户、流量记录与系统设置的 SQLite 数据库文件。</p>
+          </div>
+          <a class="button secondary compact" href="#demo-backup" data-demo-backup="1">下载备份 (.db)</a>
+        </div>
+        <form class="restore-form" method="post" action="/settings/restore" enctype="multipart/form-data"
+              data-confirm="恢复备份会覆盖当前全部用户与配置，确定继续吗？">
+          <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+          <input type="file" name="backup_file" accept=".db,application/octet-stream" required aria-label="选择备份数据库文件">
+          <button class="button secondary compact" type="submit">上传并恢复</button>
+        </form>
+      </div>
     </section>
 
     <section class="card">
@@ -157,7 +175,7 @@
 <details class="advanced-block">
   <summary>高级设置</summary>
   <form class="settings-form" method="post" action="/settings/server">
-    <input type="hidden" name="csrf_token" value="demo">
+    <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
     <p class="card-note">不确定的话保持默认。修改服务器、端口、伪装域名或连接方式后，需要把新链接重新发给用户。</p>
 
     <div class="field">
@@ -170,19 +188,15 @@
     <div class="field">
       <label for="panel-port">管理页面端口</label>
       <input id="panel-port" name="panel_port" type="number" min="1024" max="65535"
-             value="20001" inputmode="numeric" required>
-      <small>修改前必须先在服务器商家的防火墙或安全组放行新端口。保存后管理地址和
-        所有订阅链接都会改变，需要把新链接重新发给用户。</small>
+             value="2083" inputmode="numeric" required>
+      <small>修改前必须先在服务器商家的防火墙或安全组放行新端口。保存后管理地址和所有订阅链接都会改变，需要把新链接重新发给用户。</small>
     </div>
 
-    
     <div class="field">
       <label for="reality-sni">伪装域名</label>
       <input id="reality-sni" name="reality_sni" value="www.example-cdn.com"
              placeholder="留空则保持不变" autocomplete="off">
-      <small>「日常连接」靠伪装成这个域名的流量来隐蔽。它必须是国内能访问、且解析到
-        国外 IP 的站点，还要支持 TLS1.3 + h2 + X25519 —— 不确定就用下面的按钮自动挑。
-        <b>改动会让已发出的链接全部失效。</b></small>
+      <small>「日常连接」靠伪装成这个域名的流量来隐蔽。它必须是国内能访问、且解析到国外 IP 的站点，还要支持 TLS1.3 + h2 + X25519 —— 不确定就用下面的按钮自动挑。<b>改动会让已发出的链接全部失效。</b></small>
     </div>
 
     <div class="field">
@@ -196,19 +210,18 @@
       <label>连接方式</label>
       <div class="protocol-picks">
         
+        
         <label class="protocol-pick">
-          <input type="checkbox" name="protocols" value="vless-reality"
-                 checked>
+          <input type="checkbox" name="protocols" value="vless-reality" checked>
           <span>
             <strong>日常连接</strong>
-            <em>VLESS + REALITY + Vision</em>
+            <em>VLESS &#43; REALITY &#43; Vision</em>
             <small>推荐优先使用，速度和稳定性最均衡，也最难被识别。 需要放行 443/TCP。</small>
           </span>
         </label>
         
         <label class="protocol-pick">
-          <input type="checkbox" name="protocols" value="hysteria2"
-                 checked>
+          <input type="checkbox" name="protocols" value="hysteria2" checked>
           <span>
             <strong>弱网连接</strong>
             <em>Hysteria2</em>
@@ -217,8 +230,7 @@
         </label>
         
         <label class="protocol-pick">
-          <input type="checkbox" name="protocols" value="anytls"
-                 >
+          <input type="checkbox" name="protocols" value="anytls" >
           <span>
             <strong>兼容连接</strong>
             <em>AnyTLS</em>
@@ -227,8 +239,7 @@
         </label>
         
         <label class="protocol-pick">
-          <input type="checkbox" name="protocols" value="tuic"
-                 >
+          <input type="checkbox" name="protocols" value="tuic" >
           <span>
             <strong>低延迟连接</strong>
             <em>TUIC</em>
@@ -250,10 +261,9 @@
     <button class="button primary" type="submit">保存</button>
   </form>
 
-  
   <form class="settings-form" method="post" action="/settings/rescan-sni" data-wait-form
         data-confirm="会排除当前域名，从其他可用域名中选择最快的一个。更换成功后，之前发出去的单条链接会失效；订阅链接会在客户端刷新后更新。确定吗？">
-    <input type="hidden" name="csrf_token" value="demo">
+    <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
     <div class="inline-setting">
       <div>
         <strong>更换伪装域名</strong>
@@ -264,6 +274,125 @@
   </form>
 </details>
 
+<details class="advanced-block">
+  <summary>安全与操作日志</summary>
+  <div class="audit-section">
+    <h3>最近登录记录</h3>
+    
+    <div class="audit-table-wrap">
+      <table class="audit-table">
+        <thead><tr><th>时间</th><th>账号</th><th>来源 IP</th><th>结果</th></tr></thead>
+        <tbody>
+          
+          <tr>
+            <td>2026-12-08 23:19:46</td>
+            <td>admin</td>
+            <td><code>127.0.0.1</code></td>
+            <td><span class="badge ok">成功</span></td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:19:32</td>
+            <td>admin</td>
+            <td><code>127.0.0.1</code></td>
+            <td><span class="badge ok">成功</span></td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:18:44</td>
+            <td>admin</td>
+            <td><code>127.0.0.1</code></td>
+            <td><span class="badge ok">成功</span></td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:18:11</td>
+            <td>admin</td>
+            <td><code>127.0.0.1</code></td>
+            <td><span class="badge ok">成功</span></td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:17:10</td>
+            <td>admin</td>
+            <td><code>127.0.0.1</code></td>
+            <td><span class="badge ok">成功</span></td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:17:10</td>
+            <td>admin</td>
+            <td><code>198.51.100.42</code></td>
+            <td><span class="badge muted">失败</span></td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:17:10</td>
+            <td>admin</td>
+            <td><code>203.0.113.18</code></td>
+            <td><span class="badge ok">成功</span></td>
+          </tr>
+          
+        </tbody>
+      </table>
+    </div>
+    
+  </div>
+
+  <div class="audit-section">
+    <h3>最近操作审计</h3>
+    
+    <div class="audit-table-wrap">
+      <table class="audit-table">
+        <thead><tr><th>时间</th><th>操作</th><th>目标</th><th>结果</th><th>备注</th></tr></thead>
+        <tbody>
+          
+          <tr>
+            <td>2026-12-08 23:18:13</td>
+            <td>web backup</td>
+            <td>admin</td>
+            <td><span class="badge ok">正常</span></td>
+            <td class="audit-msg">73728 bytes</td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:17:10</td>
+            <td>repair</td>
+            <td>singbox</td>
+            <td><span class="badge ok">正常</span></td>
+            <td class="audit-msg">配置检查通过</td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:17:10</td>
+            <td>toggle client</td>
+            <td>macbook_dad</td>
+            <td><span class="badge ok">正常</span></td>
+            <td class="audit-msg">paused</td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:17:10</td>
+            <td>set limits</td>
+            <td>ipad_mom</td>
+            <td><span class="badge ok">正常</span></td>
+            <td class="audit-msg">配额 20 GB / 有效期 2027-01-23</td>
+          </tr>
+          
+          <tr>
+            <td>2026-12-08 23:17:10</td>
+            <td>add client</td>
+            <td>myphone</td>
+            <td><span class="badge ok">正常</span></td>
+            <td class="audit-msg">配额 50 GB</td>
+          </tr>
+          
+        </tbody>
+      </table>
+    </div>
+    
+  </div>
+</details>
 
   </main>
 
@@ -303,6 +432,6 @@
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
   <script src="./assets/app.js?v=20261208a"></script>
-  <script src="./assets/demo.js?v=20261208a"></script>
+  <script src="./assets/demo.js" defer></script>
 </body>
 </html>
