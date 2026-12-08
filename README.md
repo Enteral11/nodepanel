@@ -6,17 +6,18 @@
 
 给家人朋友分连接，不需要懂 Linux
 
+[![在线演示](https://img.shields.io/badge/在线演示-立即体验-0071e3)](https://enteral11.github.io/nodepanel/)
 [![许可证](https://img.shields.io/badge/许可证-GPL--3.0-blue)](LICENSE)
 ![系统](https://img.shields.io/badge/系统-Debian%2012%2B%20%7C%20Ubuntu%2022.04%2B-orange)
 ![架构](https://img.shields.io/badge/架构-x86__64%20%7C%20ARM64-green)
 
-[快速开始](#快速开始) · [安装指南](INSTALL.md) · [常见问题](INSTALL.md#常见问题) · [扩展功能](#扩展功能)
+[**在线演示**](https://enteral11.github.io/nodepanel/) · [快速开始](#快速开始) · [安装指南](INSTALL.md) · [常见问题](INSTALL.md#常见问题) · [扩展功能](#扩展功能)
 
 </div>
 
 ---
 
-![概览](docs/images/dashboard.png)
+[![概览](docs/images/dashboard.png)](https://enteral11.github.io/nodepanel/)
 
 ---
 
