@@ -61,12 +61,12 @@
         showDemoNotice("在线演示模式：已模拟添加用户「" + name + "」（演示站不写入真实服务器）。");
         return;
       }
+      if (action === "/egress") {
+        showDemoNotice("在线演示模式：出网策略已模拟保存并生效（演示站不会修改真实配置）。");
+        return;
+      }
       if (action === "/settings/update") {
-        if (window.location.pathname.endsWith("egress.html")) {
-          showDemoNotice("在线演示模式：出网策略已模拟保存（演示站不会修改真实配置）。");
-        } else {
-          showDemoNotice("在线演示模式：当前已是最新版本 v1.0.9。");
-        }
+        showDemoNotice("在线演示模式：当前已是最新版本 v2.0.0 (Go)。");
         return;
       }
       showDemoNotice("在线演示模式：操作已模拟提交（演示站不修改真实服务器状态）。");
