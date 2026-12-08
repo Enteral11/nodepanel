@@ -1,10 +1,14 @@
 // Package cli implements the single-binary NodePanel CLI (serve, preview, helper,
-// info, reset-password, reset-path, set-host, set-port, repair, relay, uplink, backup, restore).
+// info, init-admin, reset-password, reset-path, set-host, set-port, repair,
+// relay, uplink, nat, update, set-update-repo, backup, restore).
 package cli
 
 import (
+	"bufio"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -12,6 +16,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +28,8 @@ import (
 	"github.com/Enteral11/nodepanel/internal/sysops"
 	"github.com/Enteral11/nodepanel/internal/web"
 )
+
+var repoSlugRe = regexp.MustCompile(`^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`)
 
 func Run(args []string) int {
 	if len(args) == 0 {
@@ -38,6 +46,16 @@ func Run(args []string) int {
 		err = sysops.ServeHelper(brand.DataRoot())
 	case "info":
 		err = cmdInfo()
+	case "install":
+		err = cmdInstall()
+	case "has-admin":
+		return cmdHasAdmin()
+	case "public-host":
+		err = cmdPublicHost()
+	case "get-setting":
+		err = cmdGetSetting(args[1:])
+	case "set-setting":
+		err = cmdSetSetting(args[1:])
 	case "init-admin":
 		err = cmdInitAdmin(args[1:])
 	case "reset-password":
@@ -54,12 +72,18 @@ func Run(args []string) int {
 		err = cmdRelay(args[1:])
 	case "uplink":
 		err = cmdUplink(args[1:])
+	case "nat":
+		err = cmdNat(args[1:])
+	case "update":
+		err = cmdUpdate(args[1:])
+	case "set-update-repo":
+		err = cmdSetUpdateRepo(args[1:])
 	case "backup":
 		err = cmdBackup(args[1:])
 	case "restore":
 		err = cmdRestore(args[1:])
 	case "version", "--version", "-v":
-		fmt.Printf("%s v%s (Go single-binary)\n", brand.ProductName(), brand.Version)
+		fmt.Printf("%s v%s (Go single-binary %s/%s)\n", brand.ProductName(), brand.Version, runtime.GOOS, runtime.GOARCH)
 		return 0
 	case "help", "-h", "--help":
 		printUsage()
@@ -83,7 +107,7 @@ func printUsage() {
   %s <命令> [参数]
 
 运行与服务：
-  serve              启动 HTTPS 面板服务（并周期采集流量统计）
+  serve              启动 HTTPS 面板服务（并周期采集流量与执行配额检查）
   preview            启动本地演示预览服务（零依赖，自动填充演示数据）
   helper             启动最小权限 root helper（Linux systemd 专用）
 
@@ -97,8 +121,11 @@ func printUsage() {
   repair             重建 sing-box 配置并重启服务
   relay              配置或关闭住宅代理落地
   uplink             配置或关闭中转落地
-  backup [file]      备份面板数据库
-  restore <file>     从备份文件恢复数据库
+  nat                配置或查看 NAT VPS 端口映射
+  update             从 GitHub Releases 下载并校验 SHA-256 原地更新
+  set-update-repo    配置更新仓库（默认 Enteral11/nodepanel）
+  backup [file]      热备份面板数据库（WAL 安全快照）
+  restore <file>     校验并从备份文件恢复数据库
   version            显示版本信息
 `, brand.ProductName(), brand.Version, brand.CLIName())
 }
@@ -132,6 +159,9 @@ func cmdServe(args []string) error {
 			defer ticker.Stop()
 			for range ticker.C {
 				singbox.CollectStats(st)
+				if paused, err := st.EnforceLimits(); err == nil && len(paused) > 0 {
+					_ = singbox.Apply(root, st, true)
+				}
 			}
 		}()
 	}
@@ -188,10 +218,13 @@ func cmdPreview(args []string) error {
 		"session_days":       "30",
 		"guide_seen":         "1",
 		"installed_release":  "v" + brand.Version,
+		"update_repo":        "Enteral11/nodepanel",
 	})
 	if list, _ := st.ListClients(); len(list) == 0 {
-		_, _ = st.AddClient("myphone")
-		_, _ = st.AddClient("ipad_mom")
+		expMyPhone := time.Now().AddDate(0, 3, 0).Format("2006-01-02")
+		expIpad := time.Now().AddDate(0, 1, 15).Format("2006-01-02")
+		_, _ = st.AddClientWithLimits("myphone", 50*(1<<30), expMyPhone)
+		_, _ = st.AddClientWithLimits("ipad_mom", 20*(1<<30), expIpad)
 		_, _ = st.AddClient("macbook_dad")
 		_ = st.SetClientEnabled("macbook_dad", false)
 		_ = st.AddTraffic(map[string][2]int64{
@@ -199,6 +232,29 @@ func cmdPreview(args []string) error {
 			"ipad_mom":    {640_000_000, 5_100_000_000},
 			"macbook_dad": {180_000_000, 1_420_000_000},
 		})
+		// Seed realistic 7-day daily traffic trend
+		now := time.Now()
+		trend := [][2]int64{
+			{420_000_000, 2_850_000_000},
+			{310_000_000, 1_940_000_000},
+			{680_000_000, 4_620_000_000},
+			{510_000_000, 3_410_000_000},
+			{890_000_000, 5_840_000_000},
+			{560_000_000, 3_790_000_000},
+			{740_000_000, 4_920_000_000},
+		}
+		for i, pair := range trend {
+			day := now.AddDate(0, 0, -(len(trend)-1-i)).Format("2006-01-02")
+			_ = st.SetDailyTraffic(day, pair[0], pair[1])
+		}
+		// Seed sample audit & login logs
+		st.RecordLogin("admin", "203.0.113.18", true)
+		st.RecordLogin("admin", "198.51.100.42", false)
+		st.RecordLogin("admin", "127.0.0.1", true)
+		st.LogAction("add client", "myphone", "ok", "配额 50 GB")
+		st.LogAction("set limits", "ipad_mom", "ok", "配额 20 GB / 有效期 "+expIpad)
+		st.LogAction("toggle client", "macbook_dad", "ok", "paused")
+		st.LogAction("repair", "singbox", "ok", "配置检查通过")
 	}
 
 	srv, err := web.NewServer(root, st, true)
@@ -229,15 +285,123 @@ func cmdInfo() error {
 	auth, _ := sysops.Authority(host, port)
 	fmt.Printf("面板地址：https://%s/%s\n", auth, sysops.LoginPath(root))
 	fmt.Printf("管理账号：%s\n", st.AdminUsername())
+	fmt.Printf("当前版本：v%s\n", brand.Version)
 	fmt.Printf("放行端口：%s, %d/TCP, %d/TCP\n",
 		strings.Join(singbox.FirewallRules(settings), ", "), sysops.ACMEPort, port)
 	return nil
+}
+
+func cmdInstall() error {
+	root := brand.DataRoot()
+	st, err := store.Open(root)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	settings := st.AllSettings()
+	host := strings.TrimSpace(settings["public_host"])
+	if host == "" || host == "SERVER_IP" {
+		if detected := detectPublicIPv4(); detected != "" {
+			host = detected
+			_ = st.SetSetting("public_host", host)
+		}
+	}
+	if err := singbox.EnsureRealityKeys(st); err != nil {
+		return err
+	}
+	if strings.TrimSpace(settings["reality_sni"]) == "" {
+		picked, err := singbox.PickSNI(nil)
+		if err != nil {
+			picked = singbox.FallbackSNI
+			_ = st.SetSettings(map[string]string{"reality_sni": picked, "reality_sni_ok": "0"})
+		} else {
+			_ = st.SetSettings(map[string]string{"reality_sni": picked, "reality_sni_ok": "1"})
+		}
+	}
+	certHost := host
+	if certHost == "" || certHost == "SERVER_IP" {
+		certHost = "localhost"
+	}
+	if err := singbox.EnsureCert(root, certHost); err != nil {
+		return err
+	}
+	if err := singbox.Apply(root, st, false); err != nil {
+		return err
+	}
+	fmt.Println("sing-box 初始化配置已生成并通过校验。")
+	return nil
+}
+
+func detectPublicIPv4() string {
+	c := &http.Client{Timeout: 5 * time.Second}
+	for _, u := range []string{"https://api4.ipify.org", "https://ipv4.icanhazip.com", "https://4.ident.me"} {
+		resp, err := c.Get(u)
+		if err != nil {
+			continue
+		}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 128))
+		_ = resp.Body.Close()
+		if ip, err := sysops.CanonicalPublicIPv4(strings.TrimSpace(string(b))); err == nil {
+			return ip
+		}
+	}
+	return ""
+}
+
+func cmdHasAdmin() int {
+	st, err := store.Open(brand.DataRoot())
+	if err != nil {
+		return 1
+	}
+	defer st.Close()
+	if st.HasAdmin() {
+		fmt.Println(st.AdminUsername())
+		return 0
+	}
+	return 1
+}
+
+func cmdPublicHost() error {
+	st, err := store.Open(brand.DataRoot())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	fmt.Println(singbox.PublicHost(st.AllSettings()))
+	return nil
+}
+
+func cmdGetSetting(args []string) error {
+	if len(args) != 1 {
+		return errors.New("用法：nodepanel get-setting <key>")
+	}
+	st, err := store.Open(brand.DataRoot())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	fmt.Println(st.GetSetting(args[0], ""))
+	return nil
+}
+
+func cmdSetSetting(args []string) error {
+	if len(args) != 2 {
+		return errors.New("用法：nodepanel set-setting <key> <value>")
+	}
+	st, err := store.Open(brand.DataRoot())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	return st.SetSetting(args[0], args[1])
 }
 
 func cmdInitAdmin(args []string) error {
 	fs := flag.NewFlagSet("init-admin", flag.ContinueOnError)
 	user := fs.String("username", "admin", "管理员账号")
 	pw := fs.String("password", "", "管理员密码（留空随机生成）")
+	pwStdin := fs.Bool("password-stdin", false, "从标准输入读取密码（避免出现在进程命令行）")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -247,6 +411,13 @@ func cmdInitAdmin(args []string) error {
 	}
 	defer st.Close()
 	pass := *pw
+	if *pwStdin {
+		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil && len(line) == 0 {
+			return errors.New("从标准输入读取密码失败")
+		}
+		pass = strings.TrimRight(line, "\r\n")
+	}
 	if pass == "" {
 		b := make([]byte, 9)
 		_, _ = rand.Read(b)
@@ -255,7 +426,7 @@ func cmdInitAdmin(args []string) error {
 	if err := st.CreateAdmin(*user, pass); err != nil {
 		return err
 	}
-	fmt.Printf("管理员已初始化：%s / %s\n", *user, pass)
+	fmt.Printf("管理员已初始化：%s\n", *user)
 	return nil
 }
 
@@ -424,26 +595,332 @@ func cmdUplink(args []string) error {
 	return errors.New("请使用面板「中转/落地」页配置中转落地，或运行 nodepanel uplink --off 关闭")
 }
 
+func cmdNat(args []string) error {
+	fs := flag.NewFlagSet("nat", flag.ContinueOnError)
+	vlessListen := fs.Int("vless-listen", 0, "VLESS 本机监听端口")
+	vlessPublic := fs.Int("vless-public", 0, "VLESS 公网映射端口")
+	hy2Listen := fs.Int("hy2-listen", 0, "Hysteria2 本机监听端口")
+	hy2Public := fs.Int("hy2-public", 0, "Hysteria2 公网映射端口")
+	anytlsListen := fs.Int("anytls-listen", 0, "AnyTLS 本机监听端口")
+	anytlsPublic := fs.Int("anytls-public", 0, "AnyTLS 公网映射端口")
+	tuicListen := fs.Int("tuic-listen", 0, "TUIC 本机监听端口")
+	tuicPublic := fs.Int("tuic-public", 0, "TUIC 公网映射端口")
+	off := fs.Bool("off", false, "清除全部 NAT 端口映射并恢复默认端口")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	root := brand.DataRoot()
+	st, err := store.Open(root)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	if len(args) == 0 {
+		settings := st.AllSettings()
+		fmt.Println("当前协议端口映射（监听 -> 公网）：")
+		for _, p := range singbox.Protocols {
+			fmt.Printf("  %-14s %d/%s -> %d/%s\n",
+				p.Key, singbox.ProtocolPort(p, settings), strings.ToUpper(p.Proto),
+				singbox.PublicProtocolPort(p, settings), strings.ToUpper(p.Proto))
+		}
+		return nil
+	}
+
+	updates := map[string]string{}
+	if *off {
+		for _, p := range singbox.Protocols {
+			updates["listen_port_"+p.Key] = ""
+			updates["public_port_"+p.Key] = ""
+		}
+	} else {
+		pairs := []struct {
+			key string
+			val int
+		}{
+			{"listen_port_vless-reality", *vlessListen},
+			{"public_port_vless-reality", *vlessPublic},
+			{"listen_port_hysteria2", *hy2Listen},
+			{"public_port_hysteria2", *hy2Public},
+			{"listen_port_anytls", *anytlsListen},
+			{"public_port_anytls", *anytlsPublic},
+			{"listen_port_tuic", *tuicListen},
+			{"public_port_tuic", *tuicPublic},
+		}
+		for _, item := range pairs {
+			if item.val == 0 {
+				continue
+			}
+			if item.val < 1 || item.val > 65535 {
+				return fmt.Errorf("端口 %d 超出范围（1-65535）", item.val)
+			}
+			updates[item.key] = strconv.Itoa(item.val)
+		}
+		if len(updates) == 0 {
+			return errors.New("请指定至少一个端口参数，或使用 --off 清除映射")
+		}
+	}
+
+	if err := st.SetSettings(updates); err != nil {
+		return err
+	}
+	if err := singbox.Apply(root, st, true); err != nil {
+		return err
+	}
+	st.LogAction("nat", "ports", "ok", fmt.Sprintf("%d keys updated", len(updates)))
+	fmt.Println("NAT 端口映射已更新并应用到 sing-box。")
+	return nil
+}
+
+func cmdSetUpdateRepo(args []string) error {
+	if len(args) != 1 || !repoSlugRe.MatchString(strings.TrimSpace(args[0])) {
+		return errors.New("用法：nodepanel set-update-repo <owner/repo>（例如 Enteral11/nodepanel）")
+	}
+	repo := strings.TrimSpace(args[0])
+	st, err := store.Open(brand.DataRoot())
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+	if err := st.SetSetting("update_repo", repo); err != nil {
+		return err
+	}
+	fmt.Printf("更新仓库已设置为：%s\n", repo)
+	return nil
+}
+
+func writeUpdateState(st *store.Store, state, msg string) {
+	if st == nil {
+		return
+	}
+	raw, _ := json.Marshal(map[string]string{
+		"state":   state,
+		"message": msg,
+		"at":      time.Now().Format(store.TimeLayout),
+	})
+	_ = st.SetSetting("update_status", string(raw))
+}
+
+func cmdUpdate(args []string) error {
+	fs := flag.NewFlagSet("update", flag.ContinueOnError)
+	targetVer := fs.String("version", "", "指定版本标签（如 v2.1.0，留空自动检查最新 Release）")
+	repoFlag := fs.String("repo", "", "覆盖 GitHub 仓库（默认读取面板设置）")
+	checkOnly := fs.Bool("check", false, "仅检查最新版本，不下载安装")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+
+	root := brand.DataRoot()
+	st, err := store.Open(root)
+	if err != nil {
+		return err
+	}
+	defer st.Close()
+
+	repo := strings.TrimSpace(*repoFlag)
+	if repo == "" {
+		repo = strings.TrimSpace(st.GetSetting("update_repo", "Enteral11/nodepanel"))
+	}
+	if !repoSlugRe.MatchString(repo) {
+		repo = "Enteral11/nodepanel"
+	}
+
+	writeUpdateState(st, "checking", "正在从 GitHub 检查最新版本…")
+	apiURL := fmt.Sprintf("https://api.github.com/repos/%s/releases/latest", repo)
+	if *targetVer != "" {
+		apiURL = fmt.Sprintf("https://api.github.com/repos/%s/releases/tags/%s", repo, strings.TrimSpace(*targetVer))
+	}
+	client := &http.Client{Timeout: 30 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, apiURL, nil)
+	if err != nil {
+		writeUpdateState(st, "error", "构造更新请求失败："+err.Error())
+		return err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "NodePanel/"+brand.Version)
+	resp, err := client.Do(req)
+	if err != nil {
+		writeUpdateState(st, "error", "连接 GitHub 失败："+err.Error())
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		msg := fmt.Sprintf("GitHub API 返回状态码 %d", resp.StatusCode)
+		writeUpdateState(st, "error", msg)
+		return errors.New(msg)
+	}
+	var rel struct {
+		TagName string `json:"tag_name"`
+		Assets  []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+		} `json:"assets"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
+		writeUpdateState(st, "error", "解析 Release 元数据失败："+err.Error())
+		return err
+	}
+	if rel.TagName == "" {
+		writeUpdateState(st, "error", "未找到有效版本标签")
+		return errors.New("未找到有效版本标签")
+	}
+	if *checkOnly {
+		fmt.Printf("当前版本：v%s\n最新版本：%s (%s)\n", brand.Version, rel.TagName, repo)
+		return nil
+	}
+	if rel.TagName == "v"+brand.Version && *targetVer == "" {
+		writeUpdateState(st, "done", fmt.Sprintf("当前已是最新版本 %s。", rel.TagName))
+		fmt.Printf("当前已是最新版本 %s。\n", rel.TagName)
+		return nil
+	}
+
+	assetName := fmt.Sprintf("nodepanel-%s-%s", runtime.GOOS, runtime.GOARCH)
+	if runtime.GOOS == "windows" {
+		assetName += ".exe"
+	}
+	binURL, sumURL := "", ""
+	for _, a := range rel.Assets {
+		if a.Name == assetName {
+			binURL = a.BrowserDownloadURL
+		} else if a.Name == "SHA256SUMS.txt" {
+			sumURL = a.BrowserDownloadURL
+		}
+	}
+	if binURL == "" {
+		msg := fmt.Sprintf("Release %s 中未包含当前架构产物 %s", rel.TagName, assetName)
+		writeUpdateState(st, "error", msg)
+		return errors.New(msg)
+	}
+
+	writeUpdateState(st, "downloading", fmt.Sprintf("正在下载 %s (%s)…", assetName, rel.TagName))
+	expectedHash := ""
+	if sumURL != "" {
+		if sumBytes, err := httpDownloadBytes(sumURL, 2<<20); err == nil {
+			sc := bufio.NewScanner(strings.NewReader(string(sumBytes)))
+			for sc.Scan() {
+				fields := strings.Fields(sc.Text())
+				if len(fields) >= 2 && strings.TrimPrefix(fields[1], "*") == assetName {
+					expectedHash = strings.ToLower(fields[0])
+					break
+				}
+			}
+		}
+	}
+	if expectedHash == "" {
+		msg := "缺少 SHA256SUMS.txt 校验项，已中止更新以确保安全"
+		writeUpdateState(st, "error", msg)
+		return errors.New(msg)
+	}
+
+	exePath, err := os.Executable()
+	if err != nil {
+		writeUpdateState(st, "error", "无法定位当前程序路径："+err.Error())
+		return err
+	}
+	exePath, _ = filepath.EvalSymlinks(exePath)
+	tmpBin := exePath + ".new-" + time.Now().Format("20060102150405")
+	defer os.Remove(tmpBin)
+
+	actualHash, err := httpDownloadFileWithSHA256(binURL, tmpBin)
+	if err != nil {
+		writeUpdateState(st, "error", "下载二进制失败："+err.Error())
+		return err
+	}
+	writeUpdateState(st, "verifying", "正在校验 SHA-256 指纹…")
+	if !strings.EqualFold(actualHash, expectedHash) {
+		msg := fmt.Sprintf("SHA-256 校验失败：期望 %s，实际 %s", expectedHash, actualHash)
+		writeUpdateState(st, "error", msg)
+		return errors.New(msg)
+	}
+	if err := os.Chmod(tmpBin, 0o755); err != nil {
+		writeUpdateState(st, "error", "设置可执行权限失败："+err.Error())
+		return err
+	}
+
+	writeUpdateState(st, "installing", fmt.Sprintf("校验通过，正在替换为 %s 并重启服务…", rel.TagName))
+	bakPath := exePath + ".bak"
+	_ = os.Remove(bakPath)
+	if err := os.Rename(exePath, bakPath); err != nil {
+		writeUpdateState(st, "error", "备份旧版本失败："+err.Error())
+		return err
+	}
+	if err := os.Rename(tmpBin, exePath); err != nil {
+		_ = os.Rename(bakPath, exePath)
+		writeUpdateState(st, "error", "替换二进制失败并已回滚："+err.Error())
+		return err
+	}
+	_ = st.SetSetting("installed_release", rel.TagName)
+	st.LogAction("update", rel.TagName, "ok", assetName)
+	writeUpdateState(st, "done", fmt.Sprintf("已成功更新至 %s，正在重启服务…", rel.TagName))
+
+	if runtime.GOOS == "linux" {
+		_, _, _ = sysops.RunCmd(20*time.Second, "systemctl", "restart", brand.ServiceHelper)
+		_, _, _ = sysops.RunCmd(20*time.Second, "systemctl", "restart", brand.ServiceWeb)
+	}
+	fmt.Printf("已成功更新至 %s（SHA-256 校验通过）。\n", rel.TagName)
+	return nil
+}
+
+func httpDownloadBytes(url string, maxBytes int64) ([]byte, error) {
+	c := &http.Client{Timeout: 60 * time.Second}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "NodePanel/"+brand.Version)
+	resp, err := c.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, maxBytes))
+}
+
+func httpDownloadFileWithSHA256(url, dst string) (string, error) {
+	c := &http.Client{Timeout: 5 * time.Minute}
+	req, err := http.NewRequest(http.MethodGet, url, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "NodePanel/"+brand.Version)
+	resp, err := c.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("HTTP %d", resp.StatusCode)
+	}
+	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+	if err != nil {
+		return "", err
+	}
+	defer out.Close()
+	h := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(out, h), resp.Body); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
 func cmdBackup(args []string) error {
-	src := filepath.Join(brand.DataRoot(), "web", "panel.db")
 	dst := fmt.Sprintf("nodepanel-backup-%s.db", time.Now().Format("20060102-150405"))
 	if len(args) > 0 {
 		dst = args[0]
 	}
-	in, err := os.Open(src)
+	st, err := store.Open(brand.DataRoot())
 	if err != nil {
 		return err
 	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
+	defer st.Close()
+	if err := st.BackupTo(dst); err != nil {
 		return err
 	}
-	defer out.Close()
-	if _, err := io.Copy(out, in); err != nil {
-		return err
-	}
-	fmt.Printf("备份已写入：%s\n", dst)
+	fmt.Printf("热备份已写入：%s\n", dst)
 	return nil
 }
 
@@ -451,14 +928,14 @@ func cmdRestore(args []string) error {
 	if len(args) != 1 {
 		return errors.New("用法：nodepanel restore <备份文件>")
 	}
-	data, err := os.ReadFile(args[0])
+	st, err := store.Open(brand.DataRoot())
 	if err != nil {
 		return err
 	}
-	dst := filepath.Join(brand.DataRoot(), "web", "panel.db")
-	if err := sysops.WritePrivateFile(dst, data, 0o600); err != nil {
+	defer st.Close()
+	if err := st.RestoreFrom(args[0]); err != nil {
 		return err
 	}
-	fmt.Println("数据库已恢复。请执行 nodepanel repair 重建配置并重启服务。")
+	fmt.Println("数据库校验通过并已恢复。请执行 nodepanel repair 重建配置并重启服务。")
 	return nil
 }

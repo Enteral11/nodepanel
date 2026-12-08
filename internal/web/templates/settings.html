@@ -79,6 +79,25 @@
     </section>
 
     <section class="card">
+      <header class="card-head"><h2>备份与恢复</h2></header>
+      <div class="backup-stack">
+        <div class="backup-row">
+          <div>
+            <strong>下载完整备份</strong>
+            <p class="kv-muted">导出包含全部用户、流量记录与系统设置的 SQLite 数据库文件。</p>
+          </div>
+          <a class="button secondary compact" href="/settings/backup">下载备份 (.db)</a>
+        </div>
+        <form class="restore-form" method="post" action="/settings/restore" enctype="multipart/form-data"
+              data-confirm="恢复备份会覆盖当前全部用户与配置，确定继续吗？">
+          <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+          <input type="file" name="backup_file" accept=".db,application/octet-stream" required aria-label="选择备份数据库文件">
+          <button class="button secondary compact" type="submit">上传并恢复</button>
+        </form>
+      </div>
+    </section>
+
+    <section class="card">
       <header class="card-head"><h2>命令行救援</h2></header>
       <p class="card-note">忘记密码或地址时，SSH 登录服务器执行，点命令即可复制：</p>
       <div class="rescue-list">
@@ -195,5 +214,55 @@
       <button class="button secondary compact" type="submit" data-wait-text="正在检测，约十几秒…">自动更换</button>
     </div>
   </form>
+</details>
+
+<details class="advanced-block">
+  <summary>安全与操作日志</summary>
+  <div class="audit-section">
+    <h3>最近登录记录</h3>
+    {{if .LoginLogs}}
+    <div class="audit-table-wrap">
+      <table class="audit-table">
+        <thead><tr><th>时间</th><th>账号</th><th>来源 IP</th><th>结果</th></tr></thead>
+        <tbody>
+          {{range .LoginLogs}}
+          <tr>
+            <td>{{.CreatedAt}}</td>
+            <td>{{.Username}}</td>
+            <td><code>{{.IP}}</code></td>
+            <td>{{if .Success}}<span class="badge ok">成功</span>{{else}}<span class="badge muted">失败</span>{{end}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="kv-muted">暂无登录记录。</p>
+    {{end}}
+  </div>
+
+  <div class="audit-section">
+    <h3>最近操作审计</h3>
+    {{if .OperationLogs}}
+    <div class="audit-table-wrap">
+      <table class="audit-table">
+        <thead><tr><th>时间</th><th>操作</th><th>目标</th><th>结果</th><th>备注</th></tr></thead>
+        <tbody>
+          {{range .OperationLogs}}
+          <tr>
+            <td>{{.CreatedAt}}</td>
+            <td>{{.Action}}</td>
+            <td>{{.Target}}</td>
+            <td>{{if eq .Result "ok"}}<span class="badge ok">正常</span>{{else}}<span class="badge muted">{{.Result}}</span>{{end}}</td>
+            <td class="audit-msg">{{.Message}}</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+    {{else}}
+    <p class="kv-muted">暂无操作记录。</p>
+    {{end}}
+  </div>
 </details>
 {{end}}

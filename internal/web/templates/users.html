@@ -17,7 +17,17 @@
              placeholder="例如：mama 或 iphone" required autocomplete="off">
       <button class="button primary" type="submit" data-wait-text="正在添加…">添加</button>
     </div>
-    <small class="field-hint">英文、数字或下划线，最长 32 个字符。添加后会自动生成连接。</small>
+    <div class="add-user-limits">
+      <div class="field">
+        <label for="add-quota">流量上限（GB，可选）</label>
+        <input id="add-quota" name="quota_gb" type="number" min="0" step="0.5" placeholder="留空表示不限流量">
+      </div>
+      <div class="field">
+        <label for="add-expires">到期日期（可选）</label>
+        <input id="add-expires" name="expires_at" type="date">
+      </div>
+    </div>
+    <small class="field-hint">英文、数字或下划线，最长 32 个字符。添加后会自动生成连接；达到流量上限或到期后自动暂停。</small>
   </form>
 </section>
 
@@ -46,6 +56,35 @@
     </summary>
 
     <div class="user-body">
+      <section class="user-limits-box">
+        <h3>配额与有效期</h3>
+        {{if .QuotaLabel}}
+        <div class="quota-bar-wrap">
+          <div class="quota-meta-row">
+            <span>已用 {{if .Traffic}}{{.Traffic}}{{else}}0 B{{end}} / {{.QuotaLabel}}（{{.QuotaPct}}%）</span>
+            <span>{{if .ExpiresAt}}到期：{{.ExpiresAt}}{{if .Expired}}（已过期）{{end}}{{else}}长期有效{{end}}</span>
+          </div>
+          <progress class="quota-meter {{.QuotaTone}}" value="{{.QuotaPct}}" max="100"></progress>
+        </div>
+        {{else if .ExpiresAt}}
+        <p class="kv-muted">不限流量 · 到期日：{{.ExpiresAt}}{{if .Expired}}（已过期）{{end}}</p>
+        {{else}}
+        <p class="kv-muted">当前不限流量、长期有效。可随时设定上限，超额或到期将自动暂停。</p>
+        {{end}}
+        <form class="user-limits-form" method="post" action="/users/{{.Name}}/limits">
+          <input type="hidden" name="csrf_token" value="{{$csrf}}">
+          <div class="field">
+            <label for="quota-{{.ID}}">流量上限（GB）</label>
+            <input id="quota-{{.ID}}" name="quota_gb" type="number" min="0" step="0.5" value="{{.QuotaGB}}" placeholder="留空或 0 不限">
+          </div>
+          <div class="field">
+            <label for="exp-{{.ID}}">到期日期</label>
+            <input id="exp-{{.ID}}" name="expires_at" type="date" value="{{.ExpiresAt}}">
+          </div>
+          <button class="button secondary" type="submit">保存限额</button>
+        </form>
+      </section>
+
       {{if .Enabled}}
       <section class="share-steps">
         <h3>发给使用者</h3>

@@ -30,7 +30,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 你需要准备：
 
 1. **一台服务器**（VPS），装 **Debian 12 或 Ubuntu 22.04**
-   - 内存 1GB 够用，512MB 也能跑
+   - Go 单二进制版常驻内存仅 ~20MB，128MB–512MB 小内存机器均可流畅安装与运行
    - 必须能连外网
 2. **服务器的 IP、SSH 端口、root 密码**（买服务器时商家会给）
 
@@ -65,7 +65,7 @@ ssh root@你的服务器IP -p SSH端口
 bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install-webui.sh)
 ```
 
-等待 3-10 分钟。装完会显示：
+等待约 30 秒 – 2 分钟（无需安装 Python / pip）。装完会显示：
 
 ```
 ============================================================

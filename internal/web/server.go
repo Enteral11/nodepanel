@@ -4,9 +4,13 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -304,6 +308,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleStartUpdate(w, r, sess)
 	case path == "/settings/update-status" && r.Method == http.MethodGet:
 		s.handleUpdateStatus(w, r)
+	case path == "/settings/backup" && r.Method == http.MethodGet:
+		s.handleSettingsBackup(w, r, sess)
+	case path == "/settings/restore" && r.Method == http.MethodPost:
+		s.handleSettingsRestore(w, r, sess)
 	case path == "/logout" && r.Method == http.MethodPost:
 		s.handleLogout(w, r, sess)
 	default:
@@ -444,12 +452,101 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, sess *Sess
 // --- Dashboard & Repair ---
 
 type HomeClientRow struct {
-	ID       int64
-	Name     string
-	Enabled  bool
-	Online   bool
-	Traffic  string
-	LastSeen string
+	ID         int64
+	Name       string
+	Enabled    bool
+	Online     bool
+	Traffic    string
+	QuotaLabel string
+	ExpiresAt  string
+	LastSeen   string
+}
+
+type DailyBar struct {
+	Day       string
+	ShortDay  string
+	TotalText string
+	X         int
+	Y         int
+	Height    int
+	LabelX    int
+	HasData   bool
+}
+
+func buildDailyBars(rows []store.DailyTraffic) ([]DailyBar, string) {
+	var maxBytes int64
+	for _, d := range rows {
+		if t := d.Uplink + d.Downlink; t > maxBytes {
+			maxBytes = t
+		}
+	}
+	const (
+		chartTop    = 14
+		chartHeight = 110
+		barWidth    = 36
+		stepX       = 84
+		startX      = 28
+	)
+	bars := make([]DailyBar, 0, len(rows))
+	for i, d := range rows {
+		tot := d.Uplink + d.Downlink
+		h := 4
+		if maxBytes > 0 && tot > 0 {
+			h = int(math.Round(float64(tot) / float64(maxBytes) * float64(chartHeight)))
+			if h < 6 {
+				h = 6
+			}
+		}
+		short := d.Day
+		if len(d.Day) >= 10 {
+			short = d.Day[5:10]
+		}
+		x := startX + i*stepX
+		bars = append(bars, DailyBar{
+			Day:       d.Day,
+			ShortDay:  short,
+			TotalText: humanBytes(tot),
+			X:         x,
+			Y:         chartTop + chartHeight - h,
+			Height:    h,
+			LabelX:    x + barWidth/2,
+			HasData:   tot > 0,
+		})
+	}
+	peak := "0 B"
+	if maxBytes > 0 {
+		peak = humanBytes(maxBytes)
+	}
+	return bars, peak
+}
+
+func parseLimitInputs(quotaGBStr, expiresStr string) (int64, string, error) {
+	var quotaBytes int64
+	if q := strings.TrimSpace(quotaGBStr); q != "" {
+		gb, err := strconv.ParseFloat(q, 64)
+		if err != nil || gb < 0 || gb > 100000 {
+			return 0, "", fmt.Errorf("流量上限请输入 0 到 100000 之间的数字（GB）")
+		}
+		quotaBytes = int64(math.Round(gb * 1024 * 1024 * 1024))
+	}
+	exp := strings.TrimSpace(expiresStr)
+	if exp != "" {
+		if _, err := time.ParseInLocation(store.DateLayout, exp, time.Local); err != nil {
+			return 0, "", fmt.Errorf("到期日期格式不正确，应为 YYYY-MM-DD")
+		}
+	}
+	return quotaBytes, exp, nil
+}
+
+func formatQuotaGB(bytes int64) string {
+	if bytes <= 0 {
+		return ""
+	}
+	gb := float64(bytes) / (1024 * 1024 * 1024)
+	if math.Abs(gb-math.Round(gb)) < 0.05 {
+		return fmt.Sprintf("%.0f", math.Round(gb))
+	}
+	return fmt.Sprintf("%.1f", gb)
 }
 
 type GuideView struct {
@@ -461,6 +558,9 @@ type GuideView struct {
 }
 
 func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if paused, _ := s.Store.EnforceLimits(); len(paused) > 0 {
+		_ = s.applyConfig()
+	}
 	settings := s.Store.AllSettings()
 	clients, _ := s.Store.ListClients()
 	traffic := s.Store.AllTraffic()
@@ -485,15 +585,22 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *S
 		if total > 0 {
 			tStr = humanBytes(total)
 		}
+		qLabel := ""
+		if c.QuotaBytes > 0 {
+			qLabel = humanBytes(c.QuotaBytes)
+		}
 		rows = append(rows, HomeClientRow{
-			ID:       c.ID,
-			Name:     c.Name,
-			Enabled:  c.Enabled,
-			Online:   online,
-			Traffic:  tStr,
-			LastSeen: humanSince(tr.LastSeen),
+			ID:         c.ID,
+			Name:       c.Name,
+			Enabled:    c.Enabled,
+			Online:     online,
+			Traffic:    tStr,
+			QuotaLabel: qLabel,
+			ExpiresAt:  c.ExpiresAt,
+			LastSeen:   humanSince(tr.LastSeen),
 		})
 	}
+	dailyBars, dailyPeak := buildDailyBars(s.Store.RecentDailyTraffic(7))
 
 	var guideView *GuideView
 	if gn := r.URL.Query().Get("guide"); gn != "" {
@@ -565,6 +672,8 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *S
 		"MyPlatform":      myPlat,
 		"Downloads":       links.Downloads,
 		"PlatformHelpURL": brand.HelpURL(),
+		"DailyBars":       dailyBars,
+		"DailyPeak":       dailyPeak,
 	})
 }
 
@@ -622,20 +731,30 @@ type ConnMethodsView struct {
 }
 
 type UserRow struct {
-	ID        int64
-	Name      string
-	Enabled   bool
-	Online    bool
-	Traffic   string
-	LastSeen  string
-	SubToken  string
-	SubURL    string
-	GuideURL  string
-	GuideCode string
-	ConnView  ConnMethodsView
+	ID         int64
+	Name       string
+	Enabled    bool
+	Online     bool
+	Traffic    string
+	LastSeen   string
+	QuotaBytes int64
+	QuotaGB    string
+	QuotaLabel string
+	QuotaPct   int
+	QuotaTone  string
+	ExpiresAt  string
+	Expired    bool
+	SubToken   string
+	SubURL     string
+	GuideURL   string
+	GuideCode  string
+	ConnView   ConnMethodsView
 }
 
 func (s *Server) handleUsersGet(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if paused, _ := s.Store.EnforceLimits(); len(paused) > 0 {
+		_ = s.applyConfig()
+	}
 	settings := s.Store.AllSettings()
 	pin := ""
 	if !s.Preview {
@@ -643,6 +762,7 @@ func (s *Server) handleUsersGet(w http.ResponseWriter, r *http.Request, sess *Se
 	}
 	clients, _ := s.Store.ListClients()
 	traffic := s.Store.AllTraffic()
+	now := time.Now()
 	rows := make([]UserRow, 0, len(clients))
 	for _, c := range clients {
 		su := s.subURL(r, c)
@@ -652,17 +772,38 @@ func (s *Server) handleUsersGet(w http.ResponseWriter, r *http.Request, sess *Se
 		if total > 0 {
 			tStr = humanBytes(total)
 		}
+		qLabel, qTone := "", ""
+		qPct := 0
+		if c.QuotaBytes > 0 {
+			qLabel = humanBytes(c.QuotaBytes)
+			qPct = int(math.Round(float64(total) / float64(c.QuotaBytes) * 100))
+			if qPct > 100 {
+				qPct = 100
+			}
+			if qPct >= 95 {
+				qTone = "danger"
+			} else if qPct >= 80 {
+				qTone = "warn"
+			}
+		}
 		rows = append(rows, UserRow{
-			ID:        c.ID,
-			Name:      c.Name,
-			Enabled:   c.Enabled,
-			Online:    c.Enabled && recentlyActive(tr.LastSeen),
-			Traffic:   tStr,
-			LastSeen:  humanSince(tr.LastSeen),
-			SubToken:  c.SubToken,
-			SubURL:    su,
-			GuideURL:  s.guideURL(r, c),
-			GuideCode: s.Signer.GuideCode(c.GuideToken),
+			ID:         c.ID,
+			Name:       c.Name,
+			Enabled:    c.Enabled,
+			Online:     c.Enabled && recentlyActive(tr.LastSeen),
+			Traffic:    tStr,
+			LastSeen:   humanSince(tr.LastSeen),
+			QuotaBytes: c.QuotaBytes,
+			QuotaGB:    formatQuotaGB(c.QuotaBytes),
+			QuotaLabel: qLabel,
+			QuotaPct:   qPct,
+			QuotaTone:  qTone,
+			ExpiresAt:  c.ExpiresAt,
+			Expired:    c.IsExpired(now),
+			SubToken:   c.SubToken,
+			SubURL:     su,
+			GuideURL:   s.guideURL(r, c),
+			GuideCode:  s.Signer.GuideCode(c.GuideToken),
 			ConnView: ConnMethodsView{
 				SubURL:   su,
 				MethodID: strconv.FormatInt(c.ID, 10),
@@ -695,7 +836,12 @@ func (s *Server) handleUsersAdd(w http.ResponseWriter, r *http.Request, sess *Se
 		s.redirectWithMessage(w, r, failTo, "", "名称只能用英文、数字和下划线，最长 32 个字符。")
 		return
 	}
-	added, err := s.Store.AddClient(name)
+	quotaBytes, expiresAt, err := parseLimitInputs(r.FormValue("quota_gb"), r.FormValue("expires_at"))
+	if err != nil {
+		s.redirectWithMessage(w, r, failTo, "", err.Error())
+		return
+	}
+	added, err := s.Store.AddClientWithLimits(name, quotaBytes, expiresAt)
 	if err != nil || !added {
 		s.redirectWithMessage(w, r, failTo, "", "这个名称已经用过了，换一个。")
 		return
@@ -787,6 +933,26 @@ func (s *Server) handleUserAction(w http.ResponseWriter, r *http.Request, sess *
 		}
 		s.Store.LogAction("rotate guide", name, "ok", "")
 		s.redirectWithMessage(w, r, "/users", name+" 的旧教程入口和访问码已失效，VPN 连接不受影响。", "")
+	case "limits":
+		c, _ := s.Store.GetClient(name)
+		if c == nil {
+			s.redirectWithMessage(w, r, "/users", "", "没有找到这个用户。")
+			return
+		}
+		quotaBytes, expiresAt, err := parseLimitInputs(r.FormValue("quota_gb"), r.FormValue("expires_at"))
+		if err != nil {
+			s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), "", err.Error())
+			return
+		}
+		if err := s.Store.UpdateClientLimits(name, quotaBytes, expiresAt); err != nil {
+			s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), "", "保存限额失败："+err.Error())
+			return
+		}
+		if paused, _ := s.Store.EnforceLimits(); len(paused) > 0 {
+			_ = s.applyConfig()
+		}
+		s.Store.LogAction("update limits", name, "ok", fmt.Sprintf("quota=%d exp=%s", quotaBytes, expiresAt))
+		s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), name+" 的流量上限与有效期已更新。", "")
 	default:
 		writeNotFound(w)
 	}
@@ -943,7 +1109,70 @@ func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request, sess 
 		"ACMEPort":      sysops.ACMEPort,
 		"FirewallRules": singbox.FirewallRules(settings),
 		"UpdateStatus":  s.readUpdateStatus(),
+		"LoginLogs":     s.Store.ListLoginLogs(15),
+		"OperationLogs": s.Store.ListOperationLogs(20),
 	})
+}
+
+func (s *Server) handleSettingsBackup(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("nodepanel-dl-%d.db", time.Now().UnixNano()))
+	defer os.Remove(tmp)
+	if err := s.Store.BackupTo(tmp); err != nil {
+		s.redirectWithMessage(w, r, "/settings", "", "生成备份失败："+err.Error())
+		return
+	}
+	raw, err := os.ReadFile(tmp)
+	if err != nil {
+		s.redirectWithMessage(w, r, "/settings", "", "读取备份失败："+err.Error())
+		return
+	}
+	s.Store.LogAction("web backup", sess.Username, "ok", fmt.Sprintf("%d bytes", len(raw)))
+	fname := fmt.Sprintf("nodepanel-backup-%s.db", time.Now().Format("20060102-150405"))
+	w.Header().Set("Content-Type", "application/octet-stream")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="%s"`, fname))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(raw)
+}
+
+func (s *Server) handleSettingsRestore(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	r.Body = http.MaxBytesReader(w, r.Body, 32<<20)
+	if err := r.ParseMultipartForm(32 << 20); err != nil {
+		s.redirectWithMessage(w, r, "/settings", "", "上传备份文件过大或格式无效。")
+		return
+	}
+	if !s.verifyCSRF(w, r, sess) {
+		return
+	}
+	file, _, err := r.FormFile("backup_file")
+	if err != nil {
+		s.redirectWithMessage(w, r, "/settings", "", "请选择要恢复的 .db 备份文件。")
+		return
+	}
+	defer file.Close()
+	tmp := filepath.Join(os.TempDir(), fmt.Sprintf("nodepanel-restore-%d.db", time.Now().UnixNano()))
+	defer os.Remove(tmp)
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		s.redirectWithMessage(w, r, "/settings", "", "创建临时文件失败。")
+		return
+	}
+	if _, err := io.Copy(out, file); err != nil {
+		_ = out.Close()
+		s.redirectWithMessage(w, r, "/settings", "", "读取上传文件失败。")
+		return
+	}
+	_ = out.Close()
+	if err := s.Store.RestoreFrom(tmp); err != nil {
+		s.redirectWithMessage(w, r, "/settings", "", "恢复失败："+err.Error())
+		return
+	}
+	if err := s.applyConfig(); err != nil {
+		s.Store.LogAction("web restore", sess.Username, "error", err.Error())
+		s.redirectWithMessage(w, r, "/settings", "", "数据库已恢复，但重启服务失败，请在首页点「检查并修复」。")
+		return
+	}
+	s.Store.LogAction("web restore", sess.Username, "ok", "")
+	s.redirectWithMessage(w, r, "/settings", "备份已恢复并重新应用配置。", "")
 }
 
 func (s *Server) handleSettingsAccount(w http.ResponseWriter, r *http.Request, sess *SessionData) {
@@ -1347,7 +1576,8 @@ func (s *Server) qrPNG(payload string) ([]byte, error) {
 
 func (s *Server) userinfoHeader(c store.Client) string {
 	tr := s.Store.AllTraffic()[c.Name]
-	return fmt.Sprintf("upload=%d; download=%d; total=0; expire=0", tr.Uplink, tr.Downlink)
+	return fmt.Sprintf("upload=%d; download=%d; total=%d; expire=%d",
+		tr.Uplink, tr.Downlink, c.QuotaBytes, c.ExpireUnix())
 }
 
 func (s *Server) writeSingboxProfile(w http.ResponseWriter, c store.Client) {

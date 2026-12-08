@@ -196,12 +196,7 @@ BANNER
   local mem_mb
   mem_mb="$(awk '/MemTotal/{printf "%d", $2/1024}' /proc/meminfo 2>/dev/null || echo 0)"
   if (( mem_mb > 0 )); then
-    if (( mem_mb < 500 )); then
-      warn "内存 ${mem_mb}MB 偏小（建议 1GB）。安装依赖时可能被系统终止，"
-      info "如遇失败，先执行：rm -rf /tmp/*  再重试"
-    else
-      ok "内存：${mem_mb}MB"
-    fi
+    ok "内存：${mem_mb}MB（Go 单二进制版仅需约 20MB 内存）"
   fi
 
   # --- 判断是否 NAT ---
@@ -330,7 +325,7 @@ BANNER
     return 0
   fi
 
-  printf '  安装需要 3-10 分钟，期间请勿关闭窗口。\n\n'
+  printf '  安装通常只需 30 秒 – 2 分钟（Go 纯静态单二进制，零 Python 依赖）。\n\n'
   if ! confirm "开始安装吗？" "y"; then
     printf '\n  已取消，未做任何改动。\n\n'
     return 0

@@ -1592,7 +1592,7 @@ input[readonly] {
    ========================================================================== */
 
 .settings-layout,
-.settings-layout + details.advanced-block {
+.settings-layout ~ details.advanced-block {
   display: block;
   max-width: 760px;
 }
@@ -2841,6 +2841,258 @@ body.modal-open {
   .guide-foot a {
     width: 100%;
     text-align: center;
+  }
+}
+
+/* ==========================================================================
+   v2.1 Components: 7-Day SVG Traffic Trend, Quota Meter, Backup & Audit Logs
+   ========================================================================== */
+
+.traffic-chart-body {
+  padding: 18px 22px 16px;
+}
+
+.traffic-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.chart-grid-line {
+  stroke: var(--separator);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+}
+
+.chart-bar {
+  fill: var(--accent);
+  transition: opacity var(--dur-fast) var(--ease-apple);
+}
+
+.chart-bar.is-empty {
+  fill: var(--separator);
+}
+
+.chart-bar:hover {
+  opacity: 0.82;
+}
+
+.chart-label-day {
+  fill: var(--label-secondary);
+  font-size: 11.5px;
+  font-weight: 500;
+  text-anchor: middle;
+}
+
+.chart-label-val {
+  fill: var(--label-primary);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.chart-peak {
+  color: var(--label-secondary);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+/* Quota Progress Bar (Apple Storage Meter style, zero inline styles) */
+.quota-bar-wrap {
+  margin-top: 8px;
+}
+
+.quota-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+  font-size: 12.5px;
+  color: var(--label-secondary);
+}
+
+.quota-meter {
+  display: block;
+  width: 100%;
+  height: 7px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  appearance: none;
+}
+
+.quota-meter::-webkit-progress-bar {
+  background: var(--bg-subtle);
+  border-radius: var(--radius-pill);
+}
+
+.quota-meter::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+}
+
+.quota-meter.warn::-webkit-progress-value {
+  background: var(--warn-dot);
+}
+
+.quota-meter.danger::-webkit-progress-value {
+  background: var(--danger);
+}
+
+.quota-meter::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+}
+
+.quota-meter.warn::-moz-progress-bar {
+  background: var(--warn-dot);
+}
+
+.quota-meter.danger::-moz-progress-bar {
+  background: var(--danger);
+}
+
+.add-user-limits {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.add-user-limits .field {
+  margin-bottom: 0;
+}
+
+.user-limits-box {
+  margin: 0 0 14px;
+  padding: 16px 18px;
+  border-radius: var(--radius-panel);
+  border: 1px solid var(--separator);
+  background: var(--bg-surface);
+}
+
+.user-limits-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+  margin-top: 10px;
+}
+
+.user-limits-form .field {
+  margin-bottom: 0;
+}
+
+.user-limits-form .button {
+  min-height: 46px;
+}
+
+.cell-sub {
+  display: block;
+  color: var(--label-secondary);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+/* Web Backup & Restore */
+.backup-stack {
+  display: grid;
+  gap: 16px;
+  padding: 20px 22px;
+}
+
+.backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.backup-row strong {
+  display: block;
+  color: var(--label-primary);
+  font-size: 15px;
+}
+
+.backup-row p {
+  margin: 4px 0 0;
+}
+
+.restore-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 16px;
+  border-top: 1px solid var(--separator);
+}
+
+.restore-form input[type="file"] {
+  flex: 1 1 240px;
+  height: auto;
+  padding: 9px 12px;
+  font-size: 13.5px;
+}
+
+/* Audit Logs Table */
+.audit-section {
+  padding: 14px 0 18px;
+}
+
+.audit-section + .audit-section {
+  border-top: 1px solid var(--separator);
+}
+
+.audit-section h3 {
+  margin: 0 0 10px;
+  font-size: 14.5px;
+}
+
+.audit-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-control);
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.audit-table th,
+.audit-table td {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--separator);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.audit-table th {
+  background: var(--bg-subtle);
+  color: var(--label-secondary);
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.audit-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.audit-msg {
+  white-space: normal;
+  max-width: 260px;
+  color: var(--label-secondary);
+}
+
+@media (max-width: 600px) {
+  .add-user-limits,
+  .user-limits-form {
+    grid-template-columns: 1fr;
   }
 }
 

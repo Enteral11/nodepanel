@@ -1,5 +1,6 @@
 // Package store manages persistent SQLite state with 100% schema compatibility
-// with NodePanel v1.x so existing deployments upgrade without data loss.
+// with NodePanel v1.x/v2.0, plus v2.1 quota/expiry, daily traffic trends,
+// audit log queries, and safe online WAL backups.
 package store
 
 import (
@@ -27,6 +28,7 @@ const (
 	MinAdminPasswordBytes = 8
 	MaxAdminPasswordBytes = 72
 	TimeLayout            = "2006-01-02 15:04:05"
+	DateLayout            = "2006-01-02"
 )
 
 var ClientNameRe = regexp.MustCompile(`^[A-Za-z0-9_]{1,32}$`)
@@ -56,7 +58,7 @@ var DefaultSettings = map[string]string{
 	"reality_short_id":          "",
 	"session_days":              "30",
 	"session_epoch":             "0",
-	"update_repo":               "",
+	"update_repo":               "Enteral11/nodepanel",
 	"installed_release":         "v" + brand.Version,
 	"reality_sni_ok":            "1",
 	"relay_type":                "",
@@ -88,7 +90,7 @@ var DefaultSettings = map[string]string{
 	"panel_allow_self_signed":   "0",
 }
 
-// Client represents a VPN user account.
+// Client represents a VPN user account with optional traffic quota and expiration date.
 type Client struct {
 	ID         int64
 	Name       string
@@ -98,6 +100,33 @@ type Client struct {
 	GuideToken string
 	Enabled    bool
 	CreatedAt  string
+	QuotaBytes int64  // 0 = unlimited
+	ExpiresAt  string // "" = never, otherwise YYYY-MM-DD (inclusive end of day)
+}
+
+// IsExpired reports whether the client's optional expiry date has passed.
+func (c Client) IsExpired(now time.Time) bool {
+	if c.ExpiresAt == "" {
+		return false
+	}
+	t, err := time.ParseInLocation(DateLayout, c.ExpiresAt, time.Local)
+	if err != nil {
+		return false
+	}
+	// Valid through 23:59:59 of ExpiresAt.
+	return now.After(t.Add(24*time.Hour - time.Second))
+}
+
+// ExpireUnix returns Unix timestamp for Subscription-Userinfo header (0 = unlimited).
+func (c Client) ExpireUnix() int64 {
+	if c.ExpiresAt == "" {
+		return 0
+	}
+	t, err := time.ParseInLocation(DateLayout, c.ExpiresAt, time.Local)
+	if err != nil {
+		return 0
+	}
+	return t.Add(24*time.Hour - time.Second).Unix()
 }
 
 // Traffic stores accumulated bytes and last activity timestamp for a client.
@@ -106,6 +135,33 @@ type Traffic struct {
 	Uplink   int64
 	Downlink int64
 	LastSeen string
+}
+
+// DailyTraffic stores aggregated total server traffic for one calendar day (YYYY-MM-DD).
+type DailyTraffic struct {
+	Day      string
+	Uplink   int64
+	Downlink int64
+}
+
+// OperationLog represents one admin audit event.
+type OperationLog struct {
+	ID        int64
+	Action    string
+	Target    string
+	Result    string
+	Message   string
+	CreatedAt string
+}
+
+// LoginLog represents one admin login attempt.
+type LoginLog struct {
+	ID        int64
+	Username  string
+	IP        string
+	Success   bool
+	Message   string
+	CreatedAt string
 }
 
 // Credentials holds rotatable client secrets.
@@ -129,7 +185,6 @@ func Open(dataRoot string) (*Store, error) {
 		return nil, err
 	}
 	dbPath := filepath.Join(webDir, "panel.db")
-	// Pure-Go modernc.org/sqlite with WAL and busy_timeout.
 	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)", filepath.ToSlash(dbPath))
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
@@ -191,7 +246,9 @@ func (s *Store) init() error {
 		sub_token TEXT NOT NULL UNIQUE,
 		guide_token TEXT NOT NULL UNIQUE,
 		enabled INTEGER NOT NULL DEFAULT 1,
-		created_at TEXT NOT NULL
+		created_at TEXT NOT NULL,
+		quota_bytes INTEGER NOT NULL DEFAULT 0,
+		expires_at TEXT NOT NULL DEFAULT ''
 	);
 	CREATE TABLE IF NOT EXISTS operation_logs (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -209,6 +266,11 @@ func (s *Store) init() error {
 		downlink INTEGER NOT NULL DEFAULT 0,
 		last_seen TEXT
 	);
+	CREATE TABLE IF NOT EXISTS daily_traffic (
+		day TEXT PRIMARY KEY,
+		uplink INTEGER NOT NULL DEFAULT 0,
+		downlink INTEGER NOT NULL DEFAULT 0
+	);
 	CREATE INDEX IF NOT EXISTS idx_login_logs_ip ON login_logs(ip, created_at);
 	`
 	if _, err := s.db.Exec(schema); err != nil {
@@ -219,33 +281,42 @@ func (s *Store) init() error {
 			return err
 		}
 	}
-	return s.migrateGuideTokens()
+	return s.migrateClients()
 }
 
-func (s *Store) migrateGuideTokens() error {
+func (s *Store) migrateClients() error {
 	rows, err := s.db.Query(`PRAGMA table_info(clients)`)
 	if err != nil {
 		return err
 	}
-	hasGuide := false
+	cols := map[string]bool{}
 	for rows.Next() {
 		var cid int
 		var name, ctype string
 		var notnull, pk int
 		var dflt sql.NullString
-		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil && name == "guide_token" {
-			hasGuide = true
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err == nil {
+			cols[name] = true
 		}
 	}
 	_ = rows.Close()
-	if !hasGuide {
+	if !cols["guide_token"] {
 		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN guide_token TEXT`); err != nil {
 			return err
 		}
 	}
-	ids := []int64{}
-	r2, err := s.db.Query(`SELECT id FROM clients WHERE guide_token IS NULL OR guide_token = ''`)
-	if err == nil {
+	if !cols["quota_bytes"] {
+		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN quota_bytes INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+	if !cols["expires_at"] {
+		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	var ids []int64
+	if r2, err := s.db.Query(`SELECT id FROM clients WHERE guide_token IS NULL OR guide_token = ''`); err == nil {
 		for r2.Next() {
 			var id int64
 			if err := r2.Scan(&id); err == nil {
@@ -265,8 +336,7 @@ func (s *Store) migrateGuideTokens() error {
 
 func (s *Store) GetSetting(key, def string) string {
 	var val string
-	err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&val)
-	if err != nil {
+	if err := s.db.QueryRow(`SELECT value FROM settings WHERE key = ?`, key).Scan(&val); err != nil {
 		return def
 	}
 	return val
@@ -347,10 +417,13 @@ func (s *Store) BumpSessionEpoch() (int, error) {
 
 // --- Clients ---
 
+const clientCols = `id,name,uuid,password,sub_token,guide_token,enabled,created_at,COALESCE(quota_bytes,0),COALESCE(expires_at,'')`
+
 func scanClient(scanner interface{ Scan(...any) error }) (*Client, error) {
 	var c Client
 	var enabled int
-	if err := scanner.Scan(&c.ID, &c.Name, &c.UUID, &c.Password, &c.SubToken, &c.GuideToken, &enabled, &c.CreatedAt); err != nil {
+	if err := scanner.Scan(&c.ID, &c.Name, &c.UUID, &c.Password, &c.SubToken, &c.GuideToken,
+		&enabled, &c.CreatedAt, &c.QuotaBytes, &c.ExpiresAt); err != nil {
 		return nil, err
 	}
 	c.Enabled = enabled != 0
@@ -358,7 +431,7 @@ func scanClient(scanner interface{ Scan(...any) error }) (*Client, error) {
 }
 
 func (s *Store) ListClients() ([]Client, error) {
-	rows, err := s.db.Query(`SELECT id,name,uuid,password,sub_token,guide_token,enabled,created_at FROM clients ORDER BY id`)
+	rows, err := s.db.Query(`SELECT ` + clientCols + ` FROM clients ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -375,7 +448,7 @@ func (s *Store) ListClients() ([]Client, error) {
 }
 
 func (s *Store) GetClient(name string) (*Client, error) {
-	row := s.db.QueryRow(`SELECT id,name,uuid,password,sub_token,guide_token,enabled,created_at FROM clients WHERE name=?`, name)
+	row := s.db.QueryRow(`SELECT `+clientCols+` FROM clients WHERE name=?`, name)
 	c, err := scanClient(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -384,7 +457,7 @@ func (s *Store) GetClient(name string) (*Client, error) {
 }
 
 func (s *Store) GetClientBySubToken(token string) (*Client, error) {
-	row := s.db.QueryRow(`SELECT id,name,uuid,password,sub_token,guide_token,enabled,created_at FROM clients WHERE sub_token=?`, token)
+	row := s.db.QueryRow(`SELECT `+clientCols+` FROM clients WHERE sub_token=?`, token)
 	c, err := scanClient(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -393,7 +466,7 @@ func (s *Store) GetClientBySubToken(token string) (*Client, error) {
 }
 
 func (s *Store) GetClientByGuideToken(token string) (*Client, error) {
-	row := s.db.QueryRow(`SELECT id,name,uuid,password,sub_token,guide_token,enabled,created_at FROM clients WHERE guide_token=?`, token)
+	row := s.db.QueryRow(`SELECT `+clientCols+` FROM clients WHERE guide_token=?`, token)
 	c, err := scanClient(row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -402,9 +475,16 @@ func (s *Store) GetClientByGuideToken(token string) (*Client, error) {
 }
 
 func (s *Store) AddClient(name string) (bool, error) {
+	return s.AddClientWithLimits(name, 0, "")
+}
+
+func (s *Store) AddClientWithLimits(name string, quotaBytes int64, expiresAt string) (bool, error) {
+	if quotaBytes < 0 {
+		quotaBytes = 0
+	}
 	_, err := s.db.Exec(
-		`INSERT INTO clients(name,uuid,password,sub_token,guide_token,enabled,created_at) VALUES (?,?,?,?,?,1,?)`,
-		name, uuid.NewString(), randomURLSafe(16), NewSubToken(), NewSubToken(), nowStamp(),
+		`INSERT INTO clients(name,uuid,password,sub_token,guide_token,enabled,created_at,quota_bytes,expires_at) VALUES (?,?,?,?,?,1,?,?,?)`,
+		name, uuid.NewString(), randomURLSafe(16), NewSubToken(), NewSubToken(), nowStamp(), quotaBytes, expiresAt,
 	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
@@ -415,6 +495,14 @@ func (s *Store) AddClient(name string) (bool, error) {
 	return true, nil
 }
 
+func (s *Store) UpdateClientLimits(name string, quotaBytes int64, expiresAt string) error {
+	if quotaBytes < 0 {
+		quotaBytes = 0
+	}
+	_, err := s.db.Exec(`UPDATE clients SET quota_bytes=?, expires_at=? WHERE name=?`, quotaBytes, expiresAt, name)
+	return err
+}
+
 func (s *Store) SetClientEnabled(name string, enabled bool) error {
 	val := 0
 	if enabled {
@@ -422,6 +510,36 @@ func (s *Store) SetClientEnabled(name string, enabled bool) error {
 	}
 	_, err := s.db.Exec(`UPDATE clients SET enabled=? WHERE name=?`, val, name)
 	return err
+}
+
+// EnforceLimits pauses any enabled clients that exceeded their quota or expiry date.
+// Returns the names of newly paused clients.
+func (s *Store) EnforceLimits() ([]string, error) {
+	clients, err := s.ListClients()
+	if err != nil {
+		return nil, err
+	}
+	traffic := s.AllTraffic()
+	now := time.Now()
+	var paused []string
+	for _, c := range clients {
+		if !c.Enabled {
+			continue
+		}
+		tr := traffic[c.Name]
+		overQuota := c.QuotaBytes > 0 && (tr.Uplink+tr.Downlink) >= c.QuotaBytes
+		if overQuota || c.IsExpired(now) {
+			if err := s.SetClientEnabled(c.Name, false); err == nil {
+				reason := "到期自动暂停"
+				if overQuota {
+					reason = "超出流量上限自动暂停"
+				}
+				s.LogAction("auto pause", c.Name, "ok", reason)
+				paused = append(paused, c.Name)
+			}
+		}
+	}
+	return paused, nil
 }
 
 func (s *Store) DeleteClient(name string) error {
@@ -450,8 +568,8 @@ func (s *Store) RestoreClient(c *Client, tr *Traffic) error {
 		en = 1
 	}
 	if _, err := tx.Exec(
-		`INSERT INTO clients(id,name,uuid,password,sub_token,guide_token,enabled,created_at) VALUES (?,?,?,?,?,?,?,?)`,
-		c.ID, c.Name, c.UUID, c.Password, c.SubToken, c.GuideToken, en, c.CreatedAt,
+		`INSERT INTO clients(id,name,uuid,password,sub_token,guide_token,enabled,created_at,quota_bytes,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+		c.ID, c.Name, c.UUID, c.Password, c.SubToken, c.GuideToken, en, c.CreatedAt, c.QuotaBytes, c.ExpiresAt,
 	); err != nil {
 		_ = tx.Rollback()
 		return err
@@ -521,13 +639,15 @@ func (s *Store) RotateGuideToken(name string) (string, error) {
 	return tok, nil
 }
 
-// --- Traffic ---
+// --- Traffic & Daily Trend ---
 
 func (s *Store) AddTraffic(deltas map[string][2]int64) error {
 	if len(deltas) == 0 {
 		return nil
 	}
-	now := nowStamp()
+	now := time.Now()
+	stamp := now.Format(TimeLayout)
+	day := now.Format(DateLayout)
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
@@ -543,16 +663,74 @@ func (s *Store) AddTraffic(deltas map[string][2]int64) error {
 		return err
 	}
 	defer stmt.Close()
+	var dayUp, dayDown int64
 	for name, pair := range deltas {
 		if pair[0] == 0 && pair[1] == 0 {
 			continue
 		}
-		if _, err := stmt.Exec(name, pair[0], pair[1], now); err != nil {
+		dayUp += pair[0]
+		dayDown += pair[1]
+		if _, err := stmt.Exec(name, pair[0], pair[1], stamp); err != nil {
 			_ = tx.Rollback()
 			return err
 		}
 	}
+	if dayUp > 0 || dayDown > 0 {
+		if _, err := tx.Exec(`
+			INSERT INTO daily_traffic(day,uplink,downlink) VALUES (?,?,?)
+			ON CONFLICT(day) DO UPDATE SET
+				uplink = uplink + excluded.uplink,
+				downlink = downlink + excluded.downlink`,
+			day, dayUp, dayDown,
+		); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		// Keep last 90 days of daily aggregates.
+		cutoff := now.AddDate(0, 0, -90).Format(DateLayout)
+		_, _ = tx.Exec(`DELETE FROM daily_traffic WHERE day < ?`, cutoff)
+	}
 	return tx.Commit()
+}
+
+// SetDailyTraffic seeds or updates a specific calendar day's total traffic (used by preview/tests).
+func (s *Store) SetDailyTraffic(day string, up, down int64) error {
+	_, err := s.db.Exec(`
+		INSERT INTO daily_traffic(day,uplink,downlink) VALUES (?,?,?)
+		ON CONFLICT(day) DO UPDATE SET uplink=excluded.uplink, downlink=excluded.downlink`,
+		day, up, down,
+	)
+	return err
+}
+
+// RecentDailyTraffic returns the last N calendar days (oldest to newest), zero-filled for quiet days.
+func (s *Store) RecentDailyTraffic(days int) []DailyTraffic {
+	if days < 1 {
+		days = 7
+	}
+	now := time.Now()
+	start := now.AddDate(0, 0, -(days - 1))
+	byDay := map[string]DailyTraffic{}
+	rows, err := s.db.Query(`SELECT day, uplink, downlink FROM daily_traffic WHERE day >= ? ORDER BY day`, start.Format(DateLayout))
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var d DailyTraffic
+			if err := rows.Scan(&d.Day, &d.Uplink, &d.Downlink); err == nil {
+				byDay[d.Day] = d
+			}
+		}
+	}
+	out := make([]DailyTraffic, 0, days)
+	for i := 0; i < days; i++ {
+		dayStr := start.AddDate(0, 0, i).Format(DateLayout)
+		if d, ok := byDay[dayStr]; ok {
+			out = append(out, d)
+		} else {
+			out = append(out, DailyTraffic{Day: dayStr})
+		}
+	}
+	return out
 }
 
 func (s *Store) AllTraffic() map[string]Traffic {
@@ -571,7 +749,7 @@ func (s *Store) AllTraffic() map[string]Traffic {
 	return out
 }
 
-// --- Admins & Login Throttling ---
+// --- Admins, Audit Logs & Online Backup/Restore ---
 
 func ValidateAdminPassword(pw string) ([]byte, error) {
 	raw := []byte(pw)
@@ -679,4 +857,106 @@ func (s *Store) LogAction(action, target, result, message string) {
 		action, target, result, message, nowStamp(),
 	)
 	_, _ = s.db.Exec(`DELETE FROM operation_logs WHERE id <= (SELECT MAX(id) - 500 FROM operation_logs)`)
+}
+
+func (s *Store) ListOperationLogs(limit int) []OperationLog {
+	if limit <= 0 {
+		limit = 25
+	}
+	rows, err := s.db.Query(`SELECT id,action,COALESCE(target,''),COALESCE(result,''),COALESCE(message,''),created_at FROM operation_logs ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []OperationLog
+	for rows.Next() {
+		var l OperationLog
+		if err := rows.Scan(&l.ID, &l.Action, &l.Target, &l.Result, &l.Message, &l.CreatedAt); err == nil {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+func (s *Store) ListLoginLogs(limit int) []LoginLog {
+	if limit <= 0 {
+		limit = 20
+	}
+	rows, err := s.db.Query(`SELECT id,COALESCE(username,''),COALESCE(ip,''),COALESCE(success,0),COALESCE(message,''),created_at FROM login_logs ORDER BY id DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []LoginLog
+	for rows.Next() {
+		var l LoginLog
+		var ok int
+		if err := rows.Scan(&l.ID, &l.Username, &l.IP, &ok, &l.Message, &l.CreatedAt); err == nil {
+			l.Success = ok != 0
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// BackupTo creates a consistent standalone SQLite snapshot using VACUUM INTO (safe in WAL mode).
+func (s *Store) BackupTo(destPath string) error {
+	_ = os.Remove(destPath)
+	escaped := strings.ReplaceAll(filepath.ToSlash(destPath), "'", "''")
+	_, err := s.db.Exec(fmt.Sprintf(`VACUUM INTO '%s'`, escaped))
+	return err
+}
+
+// ValidateBackupFile checks that candidate is a readable SQLite file with required NodePanel tables.
+func ValidateBackupFile(path string) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if len(raw) < 100 || string(raw[:16]) != "SQLite format 3\x00" {
+		return errors.New("文件不是有效的 SQLite 备份数据库")
+	}
+	dsn := fmt.Sprintf("file:%s?mode=ro", filepath.ToSlash(path))
+	testDB, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return errors.New("无法打开备份数据库")
+	}
+	defer testDB.Close()
+	for _, tbl := range []string{"admins", "settings", "clients"} {
+		var name string
+		if err := testDB.QueryRow(`SELECT name FROM sqlite_master WHERE type='table' AND name=?`, tbl).Scan(&name); err != nil {
+			return fmt.Errorf("备份文件缺少必要数据表：%s", tbl)
+		}
+	}
+	return nil
+}
+
+// RestoreFrom safely replaces the live database content from a validated backup file.
+func (s *Store) RestoreFrom(backupPath string) error {
+	if err := ValidateBackupFile(backupPath); err != nil {
+		return err
+	}
+	raw, err := os.ReadFile(backupPath)
+	if err != nil {
+		return err
+	}
+	_ = s.db.Close()
+	// Remove stale WAL/SHM before replacing main database file.
+	_ = os.Remove(s.dbPath + "-wal")
+	_ = os.Remove(s.dbPath + "-shm")
+	if err := os.WriteFile(s.dbPath, raw, 0o600); err != nil {
+		return err
+	}
+	dsn := fmt.Sprintf("file:%s?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(ON)", filepath.ToSlash(s.dbPath))
+	newDB, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return err
+	}
+	newDB.SetMaxOpenConns(1)
+	s.db = newDB
+	if err := s.init(); err != nil {
+		return err
+	}
+	s.hardenPerms()
+	return nil
 }

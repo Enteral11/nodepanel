@@ -1,14 +1,17 @@
 package web
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Enteral11/nodepanel/internal/store"
 )
@@ -172,5 +175,120 @@ func TestStealth404AndFullFlowAndEgressBugFix(t *testing.T) {
 	srv.ServeHTTP(rrG2, reqG2)
 	if rrG2.Code != http.StatusSeeOther {
 		t.Fatalf("guide unlock expected 303, got %d", rrG2.Code)
+	}
+}
+
+func TestV21QuotasChartBackupRestoreAndLogs(t *testing.T) {
+	srv, st := setupTestServer(t)
+	cookie, csrf := loginCookieAndCSRF(t, srv)
+
+	// 1. Add user with quota & expiration
+	exp := time.Now().AddDate(0, 2, 0).Format("2006-01-02")
+	addForm := url.Values{
+		"csrf_token": {csrf},
+		"name":       {"bob"},
+		"quota_gb":   {"50"},
+		"expires_at": {exp},
+	}
+	reqAdd := httptest.NewRequest("POST", "/users/add", strings.NewReader(addForm.Encode()))
+	reqAdd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqAdd.AddCookie(cookie)
+	rrAdd := httptest.NewRecorder()
+	srv.ServeHTTP(rrAdd, reqAdd)
+	if rrAdd.Code != http.StatusFound {
+		t.Fatalf("POST /users/add with limits expected 302, got %d", rrAdd.Code)
+	}
+	bob, _ := st.GetClient("bob")
+	if bob == nil || bob.QuotaBytes != 50*(1<<30) || bob.ExpiresAt != exp {
+		t.Fatalf("bob limits not persisted: %+v", bob)
+	}
+
+	// 2. Update limits via POST /users/bob/limits
+	limForm := url.Values{
+		"csrf_token": {csrf},
+		"quota_gb":   {"25"},
+		"expires_at": {exp},
+	}
+	reqLim := httptest.NewRequest("POST", "/users/bob/limits", strings.NewReader(limForm.Encode()))
+	reqLim.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqLim.AddCookie(cookie)
+	rrLim := httptest.NewRecorder()
+	srv.ServeHTTP(rrLim, reqLim)
+	if rrLim.Code != http.StatusFound {
+		t.Fatalf("POST /users/bob/limits expected 302, got %d", rrLim.Code)
+	}
+	bob, _ = st.GetClient("bob")
+	if bob.QuotaBytes != 25*(1<<30) {
+		t.Fatalf("bob updated quota mismatch: %d", bob.QuotaBytes)
+	}
+
+	// 3. Subscription-Userinfo contains real total & expire
+	_ = st.AddTraffic(map[string][2]int64{"bob": {1 << 30, 4 << 30}})
+	reqSub := httptest.NewRequest("GET", "/sub/"+bob.SubToken, nil)
+	rrSub := httptest.NewRecorder()
+	srv.ServeHTTP(rrSub, reqSub)
+	ui := rrSub.Header().Get("Subscription-Userinfo")
+	if !strings.Contains(ui, "total=26843545600") || !strings.Contains(ui, "expire=") || strings.Contains(ui, "expire=0") {
+		t.Fatalf("unexpected Subscription-Userinfo header: %q", ui)
+	}
+
+	// 4. Dashboard renders 7-day SVG chart & users page renders quota progress bar
+	reqDash := httptest.NewRequest("GET", "/", nil)
+	reqDash.AddCookie(cookie)
+	rrDash := httptest.NewRecorder()
+	srv.ServeHTTP(rrDash, reqDash)
+	if rrDash.Code != http.StatusOK || !strings.Contains(rrDash.Body.String(), `class="traffic-svg"`) {
+		t.Fatalf("dashboard missing 7-day SVG chart: code=%d", rrDash.Code)
+	}
+
+	reqUsers := httptest.NewRequest("GET", "/users", nil)
+	reqUsers.AddCookie(cookie)
+	rrUsers := httptest.NewRecorder()
+	srv.ServeHTTP(rrUsers, reqUsers)
+	if rrUsers.Code != http.StatusOK || !strings.Contains(rrUsers.Body.String(), `class="quota-meter`) {
+		t.Fatalf("users page missing quota progress meter: code=%d", rrUsers.Code)
+	}
+
+	// 5. Settings renders backup card & audit logs
+	reqSet := httptest.NewRequest("GET", "/settings", nil)
+	reqSet.AddCookie(cookie)
+	rrSet := httptest.NewRecorder()
+	srv.ServeHTTP(rrSet, reqSet)
+	if rrSet.Code != http.StatusOK || !strings.Contains(rrSet.Body.String(), "/settings/backup") || !strings.Contains(rrSet.Body.String(), "安全与操作日志") {
+		t.Fatalf("settings page missing backup/audit UI: code=%d", rrSet.Code)
+	}
+
+	// 6. Web Backup download + delete bob + Web Restore round-trip
+	reqBak := httptest.NewRequest("GET", "/settings/backup", nil)
+	reqBak.AddCookie(cookie)
+	rrBak := httptest.NewRecorder()
+	srv.ServeHTTP(rrBak, reqBak)
+	if rrBak.Code != http.StatusOK || !strings.HasPrefix(rrBak.Body.String(), "SQLite format 3") {
+		t.Fatalf("GET /settings/backup failed: code=%d len=%d", rrBak.Code, rrBak.Body.Len())
+	}
+	bakBytes := append([]byte(nil), rrBak.Body.Bytes()...)
+
+	_ = st.DeleteClient("bob")
+	if c, _ := st.GetClient("bob"); c != nil {
+		t.Fatal("bob should be deleted before restore")
+	}
+
+	var mp bytes.Buffer
+	w := multipart.NewWriter(&mp)
+	_ = w.WriteField("csrf_token", csrf)
+	fw, _ := w.CreateFormFile("backup_file", "backup.db")
+	_, _ = fw.Write(bakBytes)
+	_ = w.Close()
+
+	reqRes := httptest.NewRequest("POST", "/settings/restore", &mp)
+	reqRes.Header.Set("Content-Type", w.FormDataContentType())
+	reqRes.AddCookie(cookie)
+	rrRes := httptest.NewRecorder()
+	srv.ServeHTTP(rrRes, reqRes)
+	if rrRes.Code != http.StatusFound {
+		t.Fatalf("POST /settings/restore expected 302, got %d", rrRes.Code)
+	}
+	if c, _ := st.GetClient("bob"); c == nil || c.QuotaBytes != 25*(1<<30) {
+		t.Fatalf("bob not restored via web upload: %+v", c)
 	}
 }

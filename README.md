@@ -25,9 +25,9 @@
 
 把你自己的服务器变成一台专属 VPN。装好之后你会得到一个网页，在上面：
 
-- **添加用户** —— 起个名字，系统自动生成连接
+- **添加用户与配额** —— 起个名字，可选流量上限（GB）与到期日期，超限自动暂停
 - **发给家人** —— 一条教程链接 + 一个访问码，对方照着页面就能装好
-- **看用量** —— 谁在线、用了多少流量、上次什么时候连的
+- **看用量与趋势** —— 谁在线、用了多少流量、近 7 天流量趋势一目了然
 
 你只需要一台服务器。其他都是自动的。
 
@@ -51,7 +51,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 ```
 
 会问你几个问题（服务器是什么类型、端口怎么填），然后自动装好。
-**大约 5 分钟**，结束时给出面板地址和密码。
+**约 30 秒 – 2 分钟**（Go 纯静态单二进制，零 Python 依赖），结束时给出面板地址和密码。
 
 <details>
 <summary><b>不想用向导？直接安装</b></summary>
@@ -73,10 +73,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 
 **管理**
 
-- 用户增删、暂停、恢复
-- 一键重置某个人的连接
+- 用户增删、暂停、恢复、一键重置
+- 用户流量配额（GB）与到期日期自动暂停
 - 教程链接 + 访问码分离发送
-- 流量统计与在线状态
+- 近 7 天流量趋势柱状图与在线状态
 
 </td>
 <td width="50%" valign="top">
@@ -96,9 +96,9 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 **维护**
 
 - 面板内一键检查并修复
-- 面板内一键更新（带签名校验）
-- 命令行救援（忘记密码等）
-- 备份与恢复
+- 面板内一键更新（SHA-256 校验）
+- 网页端一键热备份与上传恢复
+- 安全登录日志与操作审计日志查看
 
 </td>
 <td valign="top">
@@ -139,12 +139,12 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 
 **同一条订阅链接通用** —— 客户端自己识别格式，不用分别发。
 
-## Go 单二进制版（v2.0）
+## Go 单二进制架构（v2.1）
 
-NodePanel 现已完成 **Go 纯静态单二进制重写**（`CGO_ENABLED=0`），将 Web 面板、CLI、root helper、Apple Design 前端资源与纯 Go SQLite 全部打包为单个可执行文件：
+NodePanel 已全面演进为 **纯 Go 静态单二进制架构**（`CGO_ENABLED=0`，已清理旧版 Python 遗留代码），将 Web 面板、CLI、最小权限 root helper、Apple Design 前端资源与纯 Go SQLite 全部打包为单个可执行文件：
 
-- **零 Python / pip 依赖**：彻底告别 512MB 小内存 VPS 装机与更新 OOM
-- **常驻内存 ~15–25MB**：启动耗时毫秒级，完全兼容 v1.x 的 `panel.db` 数据库与现有订阅链接
+- **零 Python / venv / pip 依赖**：`install-webui.sh` 直接下载并校验 `nodepanel-linux-{amd64|arm64}`，彻底告别 128MB/256MB 小内存 VPS 装机与更新 OOM
+- **常驻内存 ~15–25MB**：启动耗时毫秒级，完全兼容 v1.x 的 `panel.db` 数据库与现有订阅链接，老用户可无损平滑升级
 - **本地秒级预览**：编译后直接执行单条命令即可拉起含演示数据的本地交互式预览
 
 ```bash
@@ -167,7 +167,10 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dis
 | `nodepanel reset-password` | 重置管理密码 |
 | `nodepanel reset-path` | 换一个登录地址 |
 | `nodepanel repair` | 连不上时重建配置并重启 |
-| `nodepanel backup` | 备份全部用户和设置 |
+| `nodepanel nat` | 查看或配置 NAT VPS 端口映射 |
+| `nodepanel update` | 从 GitHub Release 校验 SHA-256 并原地更新 |
+| `nodepanel backup` | 热备份全部用户和设置（WAL 安全快照） |
+| `nodepanel restore <file>` | 校验并从备份文件恢复数据库 |
 
 完整列表见 [安装指南](INSTALL.md#常用命令)。
 
@@ -216,7 +219,7 @@ nodepanel uplink --off
 | :--- | :--- |
 | 系统 | Debian 12+ / Ubuntu 22.04+（需 systemd） |
 | 架构 | x86_64 或 ARM64 |
-| 内存 | 1GB 建议；512MB 可用 |
+| 内存 | 512MB 建议；128MB–256MB 亦可流畅运行（常驻 ~20MB） |
 | 网络 | 公网 IPv4；端口受限环境见 [安装指南](INSTALL.md) |
 
 ## 遇到问题

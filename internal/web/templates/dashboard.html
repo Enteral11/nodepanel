@@ -178,6 +178,28 @@
 
 <section class="card">
   <header class="card-head">
+    <h2>近 7 天流量趋势</h2>
+    <span class="chart-peak">日峰值 {{.DailyPeak}}</span>
+  </header>
+  <div class="traffic-chart-body">
+    <svg class="traffic-svg" viewBox="0 0 620 156" role="img" aria-label="近 7 天每日总流量趋势柱状图">
+      <line class="chart-grid-line" x1="16" y1="14" x2="604" y2="14"/>
+      <line class="chart-grid-line" x1="16" y1="69" x2="604" y2="69"/>
+      <line class="chart-grid-line" x1="16" y1="124" x2="604" y2="124"/>
+      {{range .DailyBars}}
+      <g>
+        <title>{{.Day}}：{{.TotalText}}</title>
+        <rect class="chart-bar{{if not .HasData}} is-empty{{end}}" x="{{.X}}" y="{{.Y}}" width="36" height="{{.Height}}" rx="7"/>
+        {{if .HasData}}<text class="chart-label-val" x="{{.LabelX}}" y="{{if lt .Y 24}}11{{else}}{{.Y}}{{end}}" dy="-5">{{.TotalText}}</text>{{end}}
+        <text class="chart-label-day" x="{{.LabelX}}" y="144">{{.ShortDay}}</text>
+      </g>
+      {{end}}
+    </svg>
+  </div>
+</section>
+
+<section class="card">
+  <header class="card-head">
     <h2>用户</h2>
     <a class="button primary compact" href="/users#add-user">添加用户</a>
   </header>
@@ -195,7 +217,11 @@
           {{else if .Online}}<span class="badge ok">在线</span>
           {{else}}<span class="badge">可用</span>{{end}}
         </td>
-        <td>{{if .Traffic}}{{.Traffic}}{{else}}—{{end}}</td>
+        <td>
+          {{if .Traffic}}{{.Traffic}}{{else}}—{{end}}
+          {{if .QuotaLabel}}<span class="cell-sub">上限 {{.QuotaLabel}}</span>{{end}}
+          {{if .ExpiresAt}}<span class="cell-sub">至 {{.ExpiresAt}}</span>{{end}}
+        </td>
         <td class="hide-sm">{{if .LastSeen}}{{.LastSeen}}{{else}}—{{end}}</td>
         <td class="cell-action">
           <a href="/users?open={{urlencode .Name}}#user-{{.ID}}">分享</a>
