@@ -3,7 +3,7 @@
 #
 # 给不熟悉命令的人用：问几个问题，自动组装好安装参数，确认后执行。
 #
-#   bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install.sh)
+#   bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install.sh)
 #
 # 加 --dry-run 只打印将要执行的命令，不实际安装（想先看看效果时用）。
 #
@@ -12,7 +12,7 @@
 
 set -uo pipefail
 
-REPO="${IVPANEL_REPO:-2337312664/nodepanel}"
+REPO="${IVPANEL_REPO:-Enteral11/nodepanel}"
 INSTALLER_URL="https://raw.githubusercontent.com/${REPO}/main/install-webui.sh"
 DRY_RUN=0
 [[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1

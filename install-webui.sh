@@ -12,7 +12,7 @@ umask 077
 # ---------------------------------------------------------------------------
 # 全部可用环境变量覆盖，默认值即本产品（NodePanel）。改这里就能整体换品牌，
 # 不用动脚本其余部分——服务名、目录、账号都由这几个变量派生。
-REPO="${IVPN_REPO:-${IVPANEL_REPO:-2337312664/nodepanel}}"
+REPO="${IVPN_REPO:-${IVPANEL_REPO:-Enteral11/nodepanel}}"
 # 默认从本仓库的 Release 取源码包（已被签名清单记录摘要）。
 # RELEASE_TAG 必须在 REPO_ZIP_URL 之前定义 —— 后者引用它拼下载地址。
 RELEASE_TAG="${IVPANEL_RELEASE_TAG:-v1.0.8}"

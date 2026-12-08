@@ -1,0 +1,38 @@
+<details class="advanced-block connection-methods">
+  <summary>高级：单条协议链接（一般用不到）</summary>
+  <p class="connection-methods-hint">订阅已经包含下面所有连接。只有客户端不支持订阅、或者想单独测试某一种时才用这里。</p>
+  <div class="connection-method-grid">
+    {{$subURL := .SubURL}}
+    {{$mid := .MethodID}}
+    {{range .Methods}}
+    <article class="connection-method" data-protocol="{{.Protocol.Key}}">
+      {{if .Link}}
+      <img class="sub-qr" src="{{$subURL}}/qr.png?p={{.Protocol.Key}}"
+           alt="{{.Protocol.SimpleName}}原始连接二维码" width="128" height="128" loading="lazy">
+      {{end}}
+      <div class="connection-method-content">
+        <h3>{{.Protocol.SimpleName}}</h3>
+        <span class="connection-method-tech">{{.Protocol.TechName}}</span>
+        {{if eq .Protocol.Key "vless-reality"}}
+        <p>平时优先使用。扫码或复制链接，导入这一条连接。</p>
+        {{else if eq .Protocol.Key "hysteria2"}}
+        <p>网络丢包、信号不稳时试这个。扫码或复制链接，导入这一条连接。</p>
+        <p class="connection-method-note">需使用支持证书指纹校验的客户端。</p>
+        {{else}}
+        <p>{{.Protocol.Hint}}</p>
+        {{end}}
+        {{if .Link}}
+        <div class="share-line">
+          <input id="node-{{$mid}}-{{.Protocol.Key}}" value="{{.Link}}" readonly
+                 aria-label="{{.Protocol.SimpleName}}原始连接链接">
+          <button class="icon-button" type="button" data-copy-target="node-{{$mid}}-{{.Protocol.Key}}"
+                  aria-label="复制{{.Protocol.SimpleName}}原始连接">复制</button>
+        </div>
+        {{else}}
+        <p class="connection-method-note">暂不提供此协议的原始链接，请使用完整配置导入。</p>
+        {{end}}
+      </div>
+    </article>
+    {{end}}
+  </div>
+</details>

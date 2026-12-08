@@ -4,7 +4,10 @@ nodepanel-release-private.pem
 
 # 构建产物与发布资产
 build/
+dist/
 release-dist/
+nodepanel
+nodepanel.exe
 
 # 内核压缩包与解压产物（随 Release 分发，不进仓库）
 sing-box-*.tar.gz

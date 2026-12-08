@@ -9,7 +9,7 @@
 连上服务器后，只需要敲这一行：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install.sh)
 ```
 
 它会把该问的都问一遍（服务器是什么类型、端口怎么填），
@@ -18,7 +18,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/in
 > 想先看看它会执行什么命令，不加参数跑一次：加 `--dry-run`
 >
 > ```bash
-> bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install.sh) --dry-run
+> bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install.sh) --dry-run
 > ```
 
 下面是从头开始的完整步骤 —— 第一次接触服务器的话，建议照顺序看一遍。
@@ -62,7 +62,7 @@ ssh root@你的服务器IP -p SSH端口
 直接复制这一行，粘贴进终端，回车：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install-webui.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install-webui.sh)
 ```
 
 等待 3-10 分钟。装完会显示：
@@ -99,7 +99,7 @@ IVPN_NAT_MODE=1 \
 IVPN_PANEL_PORT=20001 \
 IVPN_LISTEN_PORT=20002 \
 IVPN_PUBLIC_PORT=20002 \
-bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install-webui.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install-webui.sh)
 ```
 
 **怎么填这三个数**：
@@ -242,7 +242,7 @@ SSH 登录服务器，执行**三步**：
 **第 1 步：下载安装器**
 
 ```bash
-curl -fsSL -o /tmp/install-webui.sh https://raw.githubusercontent.com/2337312664/nodepanel/main/install-webui.sh
+curl -fsSL -o /tmp/install-webui.sh https://raw.githubusercontent.com/Enteral11/nodepanel/main/install-webui.sh
 ```
 
 **第 2 步：执行安装器**
@@ -268,7 +268,7 @@ IVPN_NAT_MODE=1 IVPN_PANEL_PORT=20001 IVPN_LISTEN_PORT=20002 IVPN_PUBLIC_PORT=20
 <details>
 <summary>怎么知道有新版本？</summary>
 
-看本项目的 [Releases 页面](https://github.com/2337312664/nodepanel/releases)。
+看本项目的 [Releases 页面](https://github.com/Enteral11/nodepanel/releases)。
 面板内「设置 → 版本更新」也会提示（小内存机器点更新会被拦截并给出本节指引）。
 </details>
 
@@ -299,7 +299,7 @@ IVPN_CF_TOKEN=你的Cloudflare令牌 \
 IVPN_PANEL_PORT=20001 \
 IVPN_LISTEN_PORT=20002 \
 IVPN_PUBLIC_PORT=20002 \
-bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install-webui.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install-webui.sh)
 ```
 
 安装器会自动：申请证书、装好、配置每天自动续期。

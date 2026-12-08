@@ -17,7 +17,7 @@
     <header class="card-head">
       <h2>出网策略</h2>
     </header>
-    <form class="card-body settings-form" method="post" action="/settings/update" data-wait-form>
+    <form class="card-body settings-form" method="post" action="/egress" data-wait-form>
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
       {# 出口一：住宅代理落地。关闭时下面的字段会连同凭据一起清空。 #}

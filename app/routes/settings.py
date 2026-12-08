@@ -29,12 +29,7 @@ def _update_status():
 
 @router.get('/egress')
 def egress_page(request: Request, user: str = Depends(require_user)):
-    """中转/落地页：住宅代理落地 + 中转落地 + 落地机导出参数。
-
-    从设置页拆出来，让「日常改动」与「出口走向」互不干扰。
-    保存逻辑复用 /settings/update（表单 action 指过去），校验与
-    失败回滚保持同一条路径，不另起炉灶。
-    """
+    """中转/落地页：住宅代理落地 + 中转落地 + 落地机导出参数。"""
     settings = db.all_settings()
     return templates.TemplateResponse('egress.html', {
         'request': request,
@@ -47,6 +42,90 @@ def egress_page(request: Request, user: str = Depends(require_user)):
         'uplink_active': system_ops.uplink_available(settings),
         **notices(request),
     })
+
+
+@router.post('/egress')
+def update_egress(request: Request, user: str = Depends(require_user), _: None = Depends(verify_csrf),
+                  relay_type: str = Form(''), relay_server: str = Form(''),
+                  relay_port: str = Form(''), relay_username: str = Form(''),
+                  relay_password: str = Form(''), relay_udp: str = Form(''),
+                  uplink_type: str = Form(''), uplink_server: str = Form(''),
+                  uplink_port: str = Form(''), uplink_uuid: str = Form(''),
+                  uplink_password: str = Form(''), uplink_sni: str = Form(''),
+                  uplink_public_key: str = Form(''), uplink_short_id: str = Form(''),
+                  uplink_hy2_obfs: str = Form(''), uplink_allow_private: str = Form('')):
+    """保存中转/落地配置，不影响基础服务器与协议设置。"""
+    relay_values = {
+        'relay_type': relay_type.strip().lower(),
+        'relay_server': relay_server.strip(),
+        'relay_port': relay_port.strip(),
+        'relay_username': relay_username.strip(),
+        'relay_password': relay_password,
+        'relay_udp': '1' if relay_udp in ('1', 'on', 'true') else '0',
+    }
+    if relay_values['relay_type']:
+        if relay_values['relay_type'] not in system_ops.RELAY_TYPES:
+            return redirect_with_message('/egress', error='中转类型只支持 SOCKS5 或 HTTP。')
+        if not relay_values['relay_server']:
+            return redirect_with_message('/egress', error='开启中转后必须填写中转服务器地址。')
+        try:
+            system_ops.relay_settings(relay_values)
+        except ValueError as exc:
+            return redirect_with_message('/egress', error=f'中转设置有问题：{exc}')
+    else:
+        relay_values.update({'relay_server': '', 'relay_port': '',
+                             'relay_username': '', 'relay_password': ''})
+
+    uplink_values = {
+        'uplink_type': uplink_type.strip().lower(),
+        'uplink_server': uplink_server.strip(),
+        'uplink_port': uplink_port.strip(),
+        'uplink_uuid': uplink_uuid.strip(),
+        'uplink_password': uplink_password,
+        'uplink_sni': uplink_sni.strip(),
+        'uplink_public_key': uplink_public_key.strip(),
+        'uplink_short_id': uplink_short_id.strip(),
+        'uplink_hy2_obfs': uplink_hy2_obfs.strip(),
+        'uplink_allow_private': '1' if uplink_allow_private in ('1', 'on', 'true') else '0',
+    }
+    if uplink_values['uplink_type']:
+        if not uplink_values['uplink_server'] or not uplink_values['uplink_port']:
+            return redirect_with_message('/egress', error='开启中转落地后必须填写落地机地址和端口。')
+        try:
+            system_ops.uplink_settings(uplink_values)
+        except ValueError as exc:
+            return redirect_with_message('/egress', error=f'中转落地设置有问题：{exc}')
+    else:
+        uplink_values.update({k: '' for k in (
+            'uplink_server', 'uplink_port', 'uplink_uuid', 'uplink_password',
+            'uplink_sni', 'uplink_public_key', 'uplink_short_id', 'uplink_hy2_obfs')})
+
+    with singbox.config_lock():
+        before = db.all_settings()
+        updates = {**relay_values, **uplink_values}
+        if relay_values['relay_type']:
+            updates['relay_ok'] = ('1' if preview_mode() else
+                                   ('1' if singbox.relay_usable(relay_values) else '0'))
+        else:
+            updates['relay_ok'] = '1'
+        if uplink_values['uplink_type']:
+            updates['uplink_ok'] = ('1' if preview_mode() else
+                                    ('1' if singbox.uplink_usable(uplink_values) else '0'))
+        else:
+            updates['uplink_ok'] = '1'
+        db.set_settings(updates)
+        try:
+            apply_config()
+        except Exception as exc:
+            db.set_settings({key: before.get(key, '') for key in updates})
+            try:
+                apply_config()
+            except Exception:
+                pass
+            log_action('change egress', 'egress', 'error', str(exc))
+            return redirect_with_message('/egress', error='出网配置没有生效，已恢复原来的配置。')
+    log_action('change egress', 'egress')
+    return redirect_with_message('/egress', msg='出网策略已保存并生效，用户的订阅链接无需改动。')
 
 
 @router.get('/settings')

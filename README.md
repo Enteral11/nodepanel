@@ -47,7 +47,7 @@
 在一台 **Debian 12 / Ubuntu 22.04** 的服务器上，用 root 执行：
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install.sh)
 ```
 
 会问你几个问题（服务器是什么类型、端口怎么填），然后自动装好。
@@ -57,7 +57,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/in
 <summary><b>不想用向导？直接安装</b></summary>
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/install-webui.sh)
+bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/install-webui.sh)
 ```
 
 端口受限（NAT）的服务器需要多指定几个端口，见 [安装指南](INSTALL.md)。
@@ -138,6 +138,24 @@ bash <(curl -fsSL https://raw.githubusercontent.com/2337312664/nodepanel/main/in
 | Clash Verge | 也支持 | 面板会返回 Clash 配置 |
 
 **同一条订阅链接通用** —— 客户端自己识别格式，不用分别发。
+
+## Go 单二进制版（v2.0）
+
+NodePanel 现已完成 **Go 纯静态单二进制重写**（`CGO_ENABLED=0`），将 Web 面板、CLI、root helper、Apple Design 前端资源与纯 Go SQLite 全部打包为单个可执行文件：
+
+- **零 Python / pip 依赖**：彻底告别 512MB 小内存 VPS 装机与更新 OOM
+- **常驻内存 ~15–25MB**：启动耗时毫秒级，完全兼容 v1.x 的 `panel.db` 数据库与现有订阅链接
+- **本地秒级预览**：编译后直接执行单条命令即可拉起含演示数据的本地交互式预览
+
+```bash
+# 本地编译并启动演示预览（自动创建临时演示数据）
+CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o nodepanel ./cmd/nodepanel
+./nodepanel preview --addr 127.0.0.1:18443
+
+# 交叉编译 Linux x86_64 / ARM64 静态单文件
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/nodepanel-linux-amd64 ./cmd/nodepanel
+CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/nodepanel-linux-arm64 ./cmd/nodepanel
+```
 
 ## 常用命令
 

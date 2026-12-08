@@ -1,0 +1,229 @@
+{{define "title"}}概览{{end}}
+{{define "content"}}
+{{if .Msg}}<div class="notice success" role="status">{{.Msg}}</div>{{end}}
+{{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+<div class="guide-backdrop" id="guide-modal"
+     data-open-step="{{.GuideOpenStep}}"
+     data-first="{{if .FirstVisit}}1{{else}}0{{end}}" hidden>
+  <div class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+    <header class="guide-head">
+      <h2 class="guide-head-title">新手引导</h2>
+      <button class="guide-close" type="button" data-guide-close aria-label="关闭引导">×</button>
+      <ol class="guide-steps">
+        <li data-step-dot="1">添加用户</li>
+        <li data-step-dot="2">装客户端</li>
+        <li data-step-dot="3">导入连接</li>
+      </ol>
+    </header>
+
+    <section class="guide-body" data-guide-step="1">
+      <h2 id="guide-title">添加一个用户</h2>
+      <p>给要使用 VPN 的人或设备起个名字，系统会为他生成专属连接。</p>
+      <form method="post" action="/users/add" data-wait-form>
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <input type="hidden" name="next" value="guide">
+        <div class="input-action">
+          <input name="name" maxlength="32" pattern="[A-Za-z0-9_]+" required autocomplete="off"
+                 placeholder="例如：me 或 iphone" aria-label="名字">
+          <button class="button primary" type="submit" data-wait-text="正在添加…">添加</button>
+        </div>
+        <small>英文、数字或下划线，例如 mama、dad_phone。</small>
+      </form>
+      <footer class="guide-foot">
+        <button class="button secondary compact" type="button" data-guide-close>稍后再说</button>
+        <span></span>
+      </footer>
+    </section>
+
+    <section class="guide-body" data-guide-step="2" hidden>
+      <h2 id="guide-title-2">先在这台设备上装一个客户端</h2>
+      {{if .MyPlatform}}
+      {{$app := index .MyPlatform.Apps 0}}
+      <p>当前设备：<b>{{.MyPlatform.Label}}</b>。安装好后，点击「已安装，继续」。</p>
+      <div class="guide-client-card">
+        <div class="guide-client-heading">
+          <strong>{{$app.Name}}</strong>
+          <span class="app-recommended">推荐</span>
+        </div>
+        <p class="guide-client-description">{{$app.Where}}</p>
+        <div class="guide-client-downloads">
+          {{range index .Downloads $app.Key}}
+          <a class="button secondary compact download-button"
+             href="{{downloadHref .URL}}" target="_blank" rel="noopener noreferrer">↓ {{.Label}}</a>
+          {{end}}
+        </div>
+      </div>
+      {{if .MyPlatform.Blocked}}
+      <p class="danger-line">如果在 App Store 里搜不到，说明你的 Apple ID 是中国区的。点下面的「其他客户端或设备」查看解决办法。</p>
+      {{end}}
+      {{else}}
+      <p>没认出你的设备。点下面的「选择设备」查看对应的安装步骤。</p>
+      {{end}}
+      <footer class="guide-foot">
+        {{if .Guide}}
+        <a class="button secondary compact" href="{{.Guide.GuideURL}}" target="_blank" rel="noopener noreferrer">{{if .MyPlatform}}其他客户端或设备{{else}}选择设备{{end}}</a>
+        {{else}}<span></span>{{end}}
+        <button class="button primary" type="button" data-guide-next="3">{{if .MyPlatform}}已安装，继续{{else}}下一步{{end}}</button>
+      </footer>
+    </section>
+
+    <section class="guide-body" data-guide-step="3" hidden>
+      <h2 id="guide-title-3">{{if .Guide}}把连接导入客户端{{else}}先添加用户{{end}}</h2>
+      {{if and .Guide .MyPlatform}}
+      {{$app := index .MyPlatform.Apps 0}}
+      {{$deepLink := index .Guide.DeepLinks $app.Key}}
+      {{$sbApp := hasPrefix $app.Key "singbox-"}}
+      {{if $deepLink}}
+      <p>已安装 {{$app.Name}}？点下面的按钮，在打开的 App 里确认导入。</p>
+      <a class="import-button primary" href="{{safeURL $deepLink}}">一键导入到 {{$app.Name}} <span aria-hidden="true">→</span></a>
+      <p class="guide-next-action">导入后，打开 {{$app.Name}} 的连接开关。</p>
+      {{else}}
+      <p>{{$app.Name}} 不支持一键导入。打开 App，按下面的方法手动添加。</p>
+      {{end}}
+      <details class="guide-manual" {{if not $deepLink}}open{{end}}>
+        <summary>{{if $deepLink}}按钮没反应？手动添加{{else}}手动添加方法{{end}}</summary>
+        <p>在 {{$app.Name}} 中选择「{{if $sbApp}}添加远程配置{{else}}添加订阅{{end}}」，复制下面的链接并粘贴。</p>
+        <div class="share-line">
+          <input id="guide-manual-link" value="{{if $sbApp}}{{.Guide.SingboxURL}}{{else}}{{.Guide.SubURL}}{{end}}" readonly aria-label="{{$app.Name}} 手动添加链接">
+          <button class="icon-button" type="button" data-copy-target="guide-manual-link" title="复制链接" aria-label="复制链接">复制</button>
+        </div>
+      </details>
+      {{else if .Guide}}
+      <p>选择你的设备后，按对应步骤安装客户端并导入连接。</p>
+      <a class="button primary" href="{{.Guide.GuideURL}}" target="_blank" rel="noopener noreferrer">选择设备，查看步骤</a>
+      {{else}}
+      <p>先添加一个用户，系统才会生成连接。</p>
+      {{end}}
+      <footer class="guide-foot">
+        {{if and .Guide .MyPlatform}}
+        <a class="guide-alt-link" href="{{.Guide.GuideURL}}" target="_blank" rel="noopener noreferrer">使用其他客户端或设备？查看步骤 ↗</a>
+        {{else}}<span></span>{{end}}
+        <button class="button primary compact" type="button" data-guide-close>完成</button>
+      </footer>
+    </section>
+  </div>
+</div>
+
+<div class="page-head">
+  <h1>概览</h1>
+  <div class="page-actions">
+    {{if .ClientCount}}
+    <button class="button secondary compact" type="button" data-guide-open>新手引导</button>
+    {{end}}
+    <form method="post" action="/repair" data-wait-form title="重建配置并重启服务，不影响用户和已发出的链接">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="button secondary compact" type="submit" data-wait-text="正在检查…">检查并修复</button>
+    </form>
+    {{if .PlatformHelpURL}}
+    <a class="button secondary compact" href="{{.PlatformHelpURL}}" target="_blank" rel="noopener noreferrer">更多帮助 ↗</a>
+    {{end}}
+  </div>
+</div>
+
+{{if eq .ActiveCount 0}}
+<div class="alert info">
+  <span>还没有可用的用户。添加一个用户后，VPN 服务会自动启动。</span>
+  <a class="button primary compact" href="/users#add-user">添加用户</a>
+</div>
+{{else if not .Running}}
+<div class="alert error" role="alert">
+  <span>VPN 服务没有在运行。点「检查并修复」会重建配置并重新启动。</span>
+  <form method="post" action="/repair" data-wait-form>
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <button class="button primary compact" type="submit" data-wait-text="正在检查…">检查并修复</button>
+  </form>
+</div>
+{{else if .SNIBroken}}
+<div class="alert error" role="alert">
+  <span>伪装域名 <code>{{.RealitySNI}}</code> 无法访问，「日常连接」暂时都连不上，换一个即可恢复。</span>
+  <form method="post" action="/settings/rescan-sni" data-wait-form
+        data-confirm="会排除当前域名，从其他可用域名中选择一个。更换成功后，之前发出去的单条链接会失效；订阅链接会在客户端刷新后更新。确定换吗？">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <input type="hidden" name="next" value="home">
+    <button class="button primary compact" type="submit" data-wait-text="正在挑选…">自动更换</button>
+  </form>
+</div>
+{{else if not .HasTraffic}}
+<div class="alert warn">
+  <span>还没有收到任何流量。如果客户端连不上，请先到服务器商家后台的「防火墙 / 安全组」放行下方列出的端口。</span>
+  {{if .PlatformHelpURL}}<a class="button secondary compact" href="{{.PlatformHelpURL}}" target="_blank" rel="noopener noreferrer">查看教程 ↗</a>{{end}}
+</div>
+{{end}}
+
+<section class="stat-grid" aria-label="运行概览">
+  <div class="stat">
+    <span>服务状态</span>
+    <strong class="state-{{if .Ready}}ok{{else}}bad{{end}}">
+      <span class="status-dot {{if .Ready}}ok{{else}}bad{{end}}" aria-hidden="true"></span>
+      {{if eq .ActiveCount 0}}未启动{{else if not .Running}}未运行{{else if .SNIBroken}}需处理{{else}}运行中{{end}}
+    </strong>
+  </div>
+  <div class="stat">
+    <span>用户</span>
+    <strong>{{.ClientCount}}</strong>
+    <small>{{.ActiveCount}} 个可用</small>
+  </div>
+  <div class="stat">
+    <span>在线</span>
+    <strong>{{.RecentCount}}</strong>
+    <small>近 3 分钟</small>
+  </div>
+  <div class="stat">
+    <span>累计流量</span>
+    <strong>{{.TrafficTotal}}</strong>
+    <small>↑ {{.TrafficUplink}} · ↓ {{.TrafficDownlink}}</small>
+  </div>
+</section>
+
+<section class="card">
+  <header class="card-head">
+    <h2>用户</h2>
+    <a class="button primary compact" href="/users#add-user">添加用户</a>
+  </header>
+  {{if .Clients}}
+  <table class="data-table">
+    <thead>
+      <tr><th>名称</th><th>状态</th><th>已用流量</th><th class="hide-sm">最后活动</th><th></th></tr>
+    </thead>
+    <tbody>
+      {{range .Clients}}
+      <tr>
+        <td class="cell-name">{{.Name}}</td>
+        <td>
+          {{if not .Enabled}}<span class="badge muted">已暂停</span>
+          {{else if .Online}}<span class="badge ok">在线</span>
+          {{else}}<span class="badge">可用</span>{{end}}
+        </td>
+        <td>{{if .Traffic}}{{.Traffic}}{{else}}—{{end}}</td>
+        <td class="hide-sm">{{if .LastSeen}}{{.LastSeen}}{{else}}—{{end}}</td>
+        <td class="cell-action">
+          <a href="/users?open={{urlencode .Name}}#user-{{.ID}}">分享</a>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="card-empty">暂无用户</p>
+  {{end}}
+</section>
+
+<section class="card">
+  <header class="card-head"><h2>服务器</h2></header>
+  <dl class="kv">
+    <dt>服务器地址</dt><dd><code>{{if .ServerHost}}{{.ServerHost}}{{else}}自动探测{{end}}</code></dd>
+    <dt>连接方式</dt>
+    <dd>
+      {{range .Protocols}}
+      <div class="kv-protocol-row">{{.SimpleName}} <span class="kv-muted">{{.TechName}} · {{.Port}}/{{upper .Proto}}</span></div>
+      {{end}}
+    </dd>
+    <dt>需放行端口</dt>
+    <dd>
+      {{range .FirewallRules}}<code>{{.}}</code> {{end}}<code>{{.ACMEPort}}/TCP</code> <code>{{.PanelPort}}/TCP</code>
+      <div class="kv-muted">在服务器商家后台的防火墙 / 安全组放行。{{.ACMEPort}} 用于证书续期，{{.PanelPort}} 是管理页面和订阅。</div>
+    </dd>
+  </dl>
+</section>
+{{end}}
