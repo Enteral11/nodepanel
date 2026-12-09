@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>设置</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="./assets/app.css?v=20261208a">
+  <link rel="stylesheet" href="./assets/app.css?v=20261209a">
   
 </head>
 <body>
@@ -27,7 +27,7 @@
       <a href="./settings.html" class="active" aria-current="page">设置</a>
     </nav>
     <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
       <button class="logout-link" type="submit">退出</button>
     </form>
   </header>
@@ -46,7 +46,7 @@
     <header class="card-head"><h2>管理账号</h2></header>
     <form class="card-body settings-form" method="post" action="/settings/account"
           data-confirm="保存后需要用新的账号信息重新登录。确定保存吗？">
-      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
       <div class="field">
         <label for="admin-username">账号</label>
         <input id="admin-username" name="username" value="admin" maxlength="32"
@@ -72,6 +72,73 @@
       </div>
       <button class="button primary" type="submit">保存</button>
     </form>
+    <form class="settings-form settings-form-divider" method="post" action="/settings/logout-all"
+          data-confirm="将强制所有已登录的浏览器和手机退出，当前页面也会立即回到登录页。确定继续吗？">
+      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+      <div class="inline-setting update-setting">
+        <div>
+          <strong>全部设备下线</strong>
+          <p class="kv-muted">怀疑账号在陌生设备登录时，一键作废所有历史会话。</p>
+        </div>
+        <button class="button secondary compact" type="submit">全部下线</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="totp-card">
+    <header class="card-head">
+      <h2>两步验证（2FA）</h2>
+      <span class="badge muted">未启用</span>
+    </header>
+    <div class="card-body">
+      
+
+      
+      <form method="post" action="/settings/totp/setup">
+        <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+        <div class="inline-setting update-setting">
+          <div>
+            <strong>使用动态验证码保护管理面板</strong>
+            <p class="kv-muted">基于标准 RFC 6238 TOTP，零外部服务依赖，启用后同时生成 8 个一次性恢复码。</p>
+          </div>
+          <button class="button secondary compact" type="submit">开始配置</button>
+        </div>
+      </form>
+      
+    </div>
+  </section>
+
+  <section class="card" id="notify-card">
+    <header class="card-head"><h2>通知告警（Telegram / Webhook）</h2></header>
+    <form class="card-body settings-form" method="post" action="/settings/notify">
+      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+      <div class="relay-grid">
+        <div class="field compact-field">
+          <label for="tg-bot-token">Telegram Bot Token</label>
+          <input id="tg-bot-token" name="tg_bot_token" value="" placeholder="留空表示不启用 Telegram" autocomplete="off">
+        </div>
+        <div class="field compact-field">
+          <label for="tg-chat-id">Telegram Chat ID</label>
+          <input id="tg-chat-id" name="tg_chat_id" value="" placeholder="例如：123456789" autocomplete="off">
+        </div>
+      </div>
+      <div class="field notify-webhook-field">
+        <label for="webhook-url">通用 Webhook URL（可选）</label>
+        <input id="webhook-url" name="webhook_url" type="url" value="" placeholder="https://example.com/hook（POST JSON）" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>触发事件</label>
+        <div class="notify-checks">
+          <label class="notify-check"><input type="checkbox" name="notify_events" value="quota" checked> <span>流量达 80% 预警与超限/到期暂停</span></label>
+          <label class="notify-check"><input type="checkbox" name="notify_events" value="login_fail" checked> <span>连续登录失败安全告警</span></label>
+          <label class="notify-check"><input type="checkbox" name="notify_events" value="cert" checked> <span>HTTPS 证书 7 天内到期提醒</span></label>
+        </div>
+      </div>
+      <div class="notify-actions">
+        <button class="button primary" type="submit">保存告警配置</button>
+        <button class="button secondary" type="submit" name="send_test" value="1">保存并测试发送</button>
+      </div>
+    </form>
   </section>
 
   <div class="settings-side">
@@ -96,10 +163,10 @@
       <header class="card-head"><h2>版本更新</h2></header>
       <form class="card-body settings-form" method="post" action="/settings/update" data-wait-form
             data-confirm="更新约需 1～2 分钟，期间管理页面会暂时打不开，已连接的设备可能断开几秒后自动恢复。账号密码、用户和订阅链接都不会变。确定现在更新吗？">
-        <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+        <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
         <div class="inline-setting update-setting">
           <div>
-            <strong>当前版本 v2.1.0 (Go)</strong>
+            <strong>当前版本 v2.2.0 (Go)</strong>
             
             <p class="kv-muted">更新期间账号密码、用户和订阅链接都不会变。</p>
             
@@ -121,7 +188,7 @@
         </div>
         <form class="restore-form" method="post" action="/settings/restore" enctype="multipart/form-data"
               data-confirm="恢复备份会覆盖当前全部用户与配置，确定继续吗？">
-          <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
           <input type="file" name="backup_file" accept=".db,application/octet-stream" required aria-label="选择备份数据库文件">
           <button class="button secondary compact" type="submit">上传并恢复</button>
         </form>
@@ -167,6 +234,13 @@
             <span class="rescue-cmd-hint" data-copy-hint>复制</span>
           </button>
         </div>
+        <div class="rescue-row">
+          <span>一键卸载</span>
+          <button class="rescue-cmd" type="button" data-copy-target="cmd-uninstall" title="复制卸载命令">
+            <span id="cmd-uninstall">nodepanel uninstall</span>
+            <span class="rescue-cmd-hint" data-copy-hint>复制</span>
+          </button>
+        </div>
       </div>
     </section>
   </div>
@@ -175,14 +249,21 @@
 <details class="advanced-block">
   <summary>高级设置</summary>
   <form class="settings-form" method="post" action="/settings/server">
-    <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+    <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
     <p class="card-note">不确定的话保持默认。修改服务器、端口、伪装域名或连接方式后，需要把新链接重新发给用户。</p>
 
     <div class="field">
-      <label for="public-host">服务器地址</label>
+      <label for="public-host">服务器地址（支持公网 IP 或自定义域名）</label>
       <input id="public-host" name="public_host" value="panel.example.com"
-             placeholder="留空则自动探测" autocomplete="off">
-      <small>换了服务器 IP，或者想改用域名时，在这里改。所有连接链接都会跟着更新。</small>
+             placeholder="留空则自动探测，例如 203.0.113.5 或 vpn.example.com" autocomplete="off">
+      <small>支持填写公网 IPv4 或你自己的域名（如搭配 Cloudflare / 反代或 DNS-01 证书）。所有订阅与节点链接都会同步更新。</small>
+    </div>
+
+    <div class="field">
+      <label for="node-prefix">节点名称前缀（可选）</label>
+      <input id="node-prefix" name="node_prefix" maxlength="32" value="🇯🇵 日本-1"
+             placeholder="例如：🇯🇵 日本-1 或 香港家宽" autocomplete="off">
+      <small>设置后，客户端订阅列表中的节点会显示为「前缀 · 日常连接」，方便区分多台服务器。</small>
     </div>
 
     <div class="field">
@@ -263,7 +344,7 @@
 
   <form class="settings-form" method="post" action="/settings/rescan-sni" data-wait-form
         data-confirm="会排除当前域名，从其他可用域名中选择最快的一个。更换成功后，之前发出去的单条链接会失效；订阅链接会在客户端刷新后更新。确定吗？">
-    <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+    <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
     <div class="inline-setting">
       <div>
         <strong>更换伪装域名</strong>
@@ -285,49 +366,35 @@
         <tbody>
           
           <tr>
-            <td>2026-12-08 23:19:46</td>
+            <td>2026-12-09 12:42:35</td>
             <td>admin</td>
             <td><code>127.0.0.1</code></td>
             <td><span class="badge ok">成功</span></td>
           </tr>
           
           <tr>
-            <td>2026-12-08 23:19:32</td>
+            <td>2026-12-09 12:41:48</td>
             <td>admin</td>
             <td><code>127.0.0.1</code></td>
             <td><span class="badge ok">成功</span></td>
           </tr>
           
           <tr>
-            <td>2026-12-08 23:18:44</td>
+            <td>2026-12-09 12:41:25</td>
             <td>admin</td>
             <td><code>127.0.0.1</code></td>
             <td><span class="badge ok">成功</span></td>
           </tr>
           
           <tr>
-            <td>2026-12-08 23:18:11</td>
-            <td>admin</td>
-            <td><code>127.0.0.1</code></td>
-            <td><span class="badge ok">成功</span></td>
-          </tr>
-          
-          <tr>
-            <td>2026-12-08 23:17:10</td>
-            <td>admin</td>
-            <td><code>127.0.0.1</code></td>
-            <td><span class="badge ok">成功</span></td>
-          </tr>
-          
-          <tr>
-            <td>2026-12-08 23:17:10</td>
+            <td>2026-12-09 12:41:25</td>
             <td>admin</td>
             <td><code>198.51.100.42</code></td>
             <td><span class="badge muted">失败</span></td>
           </tr>
           
           <tr>
-            <td>2026-12-08 23:17:10</td>
+            <td>2026-12-09 12:41:25</td>
             <td>admin</td>
             <td><code>203.0.113.18</code></td>
             <td><span class="badge ok">成功</span></td>
@@ -348,15 +415,7 @@
         <tbody>
           
           <tr>
-            <td>2026-12-08 23:18:13</td>
-            <td>web backup</td>
-            <td>admin</td>
-            <td><span class="badge ok">正常</span></td>
-            <td class="audit-msg">73728 bytes</td>
-          </tr>
-          
-          <tr>
-            <td>2026-12-08 23:17:10</td>
+            <td>2026-12-09 12:41:25</td>
             <td>repair</td>
             <td>singbox</td>
             <td><span class="badge ok">正常</span></td>
@@ -364,7 +423,7 @@
           </tr>
           
           <tr>
-            <td>2026-12-08 23:17:10</td>
+            <td>2026-12-09 12:41:25</td>
             <td>toggle client</td>
             <td>macbook_dad</td>
             <td><span class="badge ok">正常</span></td>
@@ -372,15 +431,15 @@
           </tr>
           
           <tr>
-            <td>2026-12-08 23:17:10</td>
+            <td>2026-12-09 12:41:25</td>
             <td>set limits</td>
             <td>ipad_mom</td>
             <td><span class="badge ok">正常</span></td>
-            <td class="audit-msg">配额 20 GB / 有效期 2027-01-23</td>
+            <td class="audit-msg">配额 20 GB / 有效期 2026-12-14</td>
           </tr>
           
           <tr>
-            <td>2026-12-08 23:17:10</td>
+            <td>2026-12-09 12:41:25</td>
             <td>add client</td>
             <td>myphone</td>
             <td><span class="badge ok">正常</span></td>
@@ -431,7 +490,7 @@
     </a>
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
-  <script src="./assets/app.js?v=20261208a"></script>
+  <script src="./assets/app.js?v=20261209a"></script>
   <script src="./assets/demo.js" defer></script>
 </body>
 </html>

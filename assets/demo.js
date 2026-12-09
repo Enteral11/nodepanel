@@ -1,11 +1,11 @@
-/* Static demo interaction handler for NodePanel v2.1.0 GitHub Pages preview */
+/* Static demo interaction handler for NodePanel v2.2.0 GitHub Pages preview */
 (function () {
   const params = new URLSearchParams(window.location.search);
   const openName = params.get("open");
   if (openName) {
     document.querySelectorAll(".user-card").forEach((card) => {
       const nameEl = card.querySelector(".user-name");
-      if (nameEl && nameEl.textContent.trim() === openName) {
+      if (nameEl && nameEl.textContent.trim().startsWith(openName)) {
         card.open = true;
       }
     });
@@ -25,6 +25,27 @@
     el.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
+  // Simulated connectivity health check on Dashboard
+  const hcBtn = document.querySelector("[data-demo-health='1']");
+  const hcBox = document.getElementById("health-result");
+  if (hcBtn && hcBox) {
+    hcBtn.addEventListener("click", () => {
+      hcBox.textContent = "";
+      [
+        "● 内核运行正常",
+        "● 伪装域名 www.example-cdn.com 可达（38 ms）",
+        "● 出网策略可达",
+        "● HTTPS 证书剩余 84 天",
+      ].forEach((t) => {
+        const s = document.createElement("span");
+        s.className = "health-chip ok";
+        s.textContent = t;
+        hcBox.appendChild(s);
+      });
+      hcBox.hidden = false;
+    });
+  }
+
   document.querySelectorAll("[data-demo-backup='1']").forEach((a) => {
     a.addEventListener("click", (e) => {
       e.preventDefault();
@@ -39,7 +60,7 @@
       const btn = form.querySelector("button[type='submit']");
       if (btn) btn.disabled = false;
 
-      if (action === "/logout") {
+      if (action === "/logout" || action === "/settings/logout-all") {
         window.location.href = "./login.html";
         return;
       }
@@ -63,15 +84,27 @@
         const input = form.querySelector("input[name='name']");
         const name = (input?.value || "").trim() || "new_user";
         if (input) input.value = "";
-        showDemoNotice("在线演示模式：已模拟添加用户「" + name + "」及其流量配额/有效期。");
+        showDemoNotice("在线演示模式：已模拟添加用户「" + name + "」及其备注、配额与自动清零周期。");
         return;
       }
       if (action.endsWith("/limits")) {
-        showDemoNotice("在线演示模式：流量配额与到期日期已模拟更新（超限后将自动暂停）。");
+        showDemoNotice("在线演示模式：配额、备注与每月自动清零周期已模拟保存。");
+        return;
+      }
+      if (action.endsWith("/reset-traffic")) {
+        showDemoNotice("在线演示模式：该用户已用流量已模拟清零。");
         return;
       }
       if (action === "/egress") {
-        showDemoNotice("在线演示模式：出网策略已模拟保存并生效（演示站不修改真实配置）。");
+        showDemoNotice("在线演示模式：出网策略已模拟保存并生效。");
+        return;
+      }
+      if (action.startsWith("/settings/totp")) {
+        showDemoNotice("在线演示模式：两步验证（TOTP 2FA）配置流程在真实部署环境下可用（含二维码与 8 个一次性恢复码）。");
+        return;
+      }
+      if (action === "/settings/notify") {
+        showDemoNotice("在线演示模式：Telegram / Webhook 告警规则已模拟保存并测试发送。");
         return;
       }
       if (action === "/settings/restore") {
@@ -79,7 +112,7 @@
         return;
       }
       if (action === "/settings/update") {
-        showDemoNotice("在线演示模式：当前已是最新版本 v2.1.0 (Go)。");
+        showDemoNotice("在线演示模式：当前已是最新版本 v2.2.0 (Go)。");
         return;
       }
       showDemoNotice("在线演示模式：操作已模拟提交（演示站不修改真实服务器状态）。");

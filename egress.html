@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>中转 / 落地</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="./assets/app.css?v=20261208a">
+  <link rel="stylesheet" href="./assets/app.css?v=20261209a">
   
 </head>
 <body>
@@ -27,7 +27,7 @@
       <a href="./settings.html" class="">设置</a>
     </nav>
     <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
       <button class="logout-link" type="submit">退出</button>
     </form>
   </header>
@@ -51,7 +51,7 @@
       <h2>出网策略</h2>
     </header>
     <form class="card-body settings-form" method="post" action="/egress" data-wait-form>
-      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
 
       <div class="field relay-block">
         <div class="relay-block-title">住宅代理落地</div>
@@ -189,7 +189,7 @@
       <h2>我是落地机，导出接入参数</h2>
     </header>
     <form class="card-body settings-form" method="post" action="/settings/export-uplink" data-wait-form>
-      <input type="hidden" name="csrf_token" value="eNxaxEtyQ_OjxlHq2VznaVO-9hO1OLAnIT9xOUlweis">
+      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
       <p class="kv-muted">
         如果你打算让<b>另一台</b>服务器把流量中转到这里，用这个按钮生成它要填的参数。
         会自动为本机创建一个名为 entry 的中转用户（已存在则复用）。
@@ -251,7 +251,7 @@
     </a>
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
-  <script src="./assets/app.js?v=20261208a"></script>
+  <script src="./assets/app.js?v=20261209a"></script>
   <script src="./assets/demo.js" defer></script>
 </body>
 </html>
