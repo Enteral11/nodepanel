@@ -6,7 +6,7 @@ package brand
 import "os"
 
 const (
-	Version        = "2.3.0"
+	Version        = "2.3.1"
 	ServiceWeb     = "nodepanel-web"
 	ServiceHelper  = "nodepanel-helper"
 	ServiceUpdate  = "nodepanel-update"
