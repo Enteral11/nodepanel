@@ -288,3 +288,169 @@ document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((f
   }
   setTimeout(poll, 3000);
 })();
+
+/* v2.2: Users instant search & Apple segmented status filter (zero server round-trip). */
+(function () {
+  const bar = document.querySelector("[data-user-filter-bar]");
+  if (!bar) return;
+  const searchInput = document.getElementById("user-search");
+  const buttons = Array.from(bar.querySelectorAll(".seg-btn"));
+  const cards = Array.from(document.querySelectorAll(".user-card"));
+  const countEl = document.getElementById("user-visible-count");
+  const emptyEl = document.getElementById("user-filter-empty");
+  let activeFilter = "all";
+
+  function applyFilter() {
+    const q = (searchInput ? searchInput.value : "").trim().toLowerCase();
+    let visible = 0;
+    cards.forEach((card) => {
+      const name = (card.dataset.userName || "").toLowerCase();
+      const note = (card.dataset.userNote || "").toLowerCase();
+      const state = card.dataset.userState || "";
+      const expiring = card.dataset.userExpiring === "1";
+
+      const matchQuery = !q || name.includes(q) || note.includes(q);
+      let matchTab = true;
+      if (activeFilter === "online") matchTab = state === "online";
+      else if (activeFilter === "paused") matchTab = state === "paused";
+      else if (activeFilter === "expiring") matchTab = expiring;
+
+      const show = matchQuery && matchTab;
+      card.hidden = !show;
+      if (show) visible++;
+    });
+    if (countEl) countEl.textContent = String(visible);
+    if (emptyEl) emptyEl.hidden = visible > 0 || cards.length === 0;
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("input", applyFilter);
+  }
+  buttons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.dataset.filter || "all";
+      buttons.forEach((b) => {
+        const on = b === btn;
+        b.classList.toggle("active", on);
+        b.setAttribute("aria-selected", on ? "true" : "false");
+      });
+      applyFilter();
+    });
+  });
+})();
+
+/* v2.2: Dashboard one-click connectivity & SNI latency health check. */
+(function () {
+  const btn = document.querySelector("[data-health-check]");
+  const box = document.getElementById("health-result");
+  if (!btn || !box) return;
+
+  btn.addEventListener("click", async () => {
+    if (btn.dataset.demoHealth === "1") return;
+    const orig = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = "正在检测…";
+    try {
+      const body = new URLSearchParams({ csrf_token: btn.dataset.csrf || "" });
+      const res = await fetch("/api/health-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+        credentials: "same-origin",
+      });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      box.textContent = "";
+      const items = [
+        {
+          ok: !!data.running,
+          text: data.running ? "内核运行正常" : "内核未运行",
+        },
+        {
+          ok: !!data.sni_ok,
+          text: data.sni_ok
+            ? "伪装域名 " + data.sni_host + " 可达（" + data.sni_ms + " ms）"
+            : "伪装域名 " + data.sni_host + " 握手失败",
+        },
+        {
+          ok: !!data.egress_ok,
+          text: data.egress_ok ? "出网策略可达" : "上游代理/落地机不可达",
+        },
+      ];
+      if (data.cert_has_info) {
+        items.push({
+          ok: data.cert_days > 7,
+          text: "HTTPS 证书剩余 " + data.cert_days + " 天",
+        });
+      }
+      items.forEach((it) => {
+        const span = document.createElement("span");
+        span.className = "health-chip " + (it.ok ? "ok" : "bad");
+        span.textContent = (it.ok ? "● " : "▲ ") + it.text;
+        box.appendChild(span);
+      });
+      box.hidden = false;
+      announce("节点连通性自检已完成");
+    } catch (_) {
+      box.textContent = "自检请求失败，请稍后重试。";
+      box.hidden = false;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = orig;
+    }
+  });
+})();
+
+/* v2.2: Lightweight silent dashboard refresh every 20s while tab is visible. */
+(function () {
+  const grid = document.querySelector("[data-live-overview]");
+  if (!grid || grid.dataset.demoStatic === "1") return;
+
+  async function refresh() {
+    if (document.visibilityState !== "visible") return;
+    try {
+      const res = await fetch("/api/overview", { cache: "no-store", credentials: "same-origin" });
+      if (!res.ok) return;
+      const d = await res.json();
+      const setTxt = (sel, val) => {
+        const el = document.querySelector(sel);
+        if (el && val !== undefined) el.textContent = String(val);
+      };
+      setTxt("[data-live-clients]", d.client_count);
+      setTxt("[data-live-active]", d.active_count + " 个可用");
+      setTxt("[data-live-recent]", d.recent_count);
+      setTxt("[data-live-traffic]", d.traffic_total);
+      setTxt("[data-live-traffic-sub]", "↑ " + d.traffic_uplink + " · ↓ " + d.traffic_downlink);
+      if (Array.isArray(d.clients)) {
+        d.clients.forEach((c) => {
+          const row = document.querySelector('[data-live-row="' + CSS.escape(c.name) + '"]');
+          if (!row) return;
+          const trEl = row.querySelector("[data-live-user-traffic]");
+          if (trEl) trEl.textContent = c.traffic || "—";
+          const seenEl = row.querySelector("[data-live-seen]");
+          if (seenEl) seenEl.textContent = c.last_seen || "—";
+          const statusCell = row.querySelector("[data-live-status]");
+          if (statusCell) {
+            statusCell.textContent = "";
+            const badge = document.createElement("span");
+            if (!c.enabled) {
+              badge.className = "badge muted";
+              badge.textContent = "已暂停";
+            } else if (c.online) {
+              badge.className = "badge ok";
+              badge.textContent = "在线";
+            } else {
+              badge.className = "badge";
+              badge.textContent = "可用";
+            }
+            statusCell.appendChild(badge);
+          }
+        });
+      }
+    } catch (_) {
+      /* Silent background polling: ignore transient network errors. */
+    }
+  }
+
+  window.setInterval(refresh, 20000);
+})();

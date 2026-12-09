@@ -119,6 +119,27 @@ func CanonicalPublicIPv4(value string) (string, error) {
 	return addr.String(), nil
 }
 
+// CanonicalPublicHost accepts either a public IPv4/IPv6 address or a valid domain name.
+func CanonicalPublicHost(value string) (string, error) {
+	host, err := CanonicalHost(value)
+	if err != nil {
+		return "", err
+	}
+	if host == "SERVER_IP" {
+		return "", errors.New("请填写真实的公网 IP 或域名")
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		if isReservedOrPrivate(addr) {
+			return "", errors.New("服务器地址不能是内网、环回或保留 IP")
+		}
+		return addr.Unmap().String(), nil
+	}
+	if !strings.Contains(host, ".") {
+		return "", errors.New("域名格式不正确，需包含完整后缀（例如 panel.example.com）")
+	}
+	return host, nil
+}
+
 // --- Relay (Residential Proxy Egress) ---
 
 type RelayConfig struct {

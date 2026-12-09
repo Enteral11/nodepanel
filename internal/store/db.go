@@ -88,20 +88,33 @@ var DefaultSettings = map[string]string{
 	"public_port_anytls":        "",
 	"public_port_tuic":          "",
 	"panel_allow_self_signed":   "0",
+	"node_prefix":               "",
+	"totp_enabled":              "0",
+	"totp_secret":               "",
+	"totp_recovery_hashes":      "",
+	"tg_bot_token":              "",
+	"tg_chat_id":                "",
+	"webhook_url":               "",
+	"notify_events":             "quota,login_fail,cert",
+	"cert_warn_day":             "",
 }
 
-// Client represents a VPN user account with optional traffic quota and expiration date.
+// Client represents a VPN user account with optional traffic quota, monthly reset day, note, and expiration date.
 type Client struct {
-	ID         int64
-	Name       string
-	UUID       string
-	Password   string
-	SubToken   string
-	GuideToken string
-	Enabled    bool
-	CreatedAt  string
-	QuotaBytes int64  // 0 = unlimited
-	ExpiresAt  string // "" = never, otherwise YYYY-MM-DD (inclusive end of day)
+	ID             int64
+	Name           string
+	UUID           string
+	Password       string
+	SubToken       string
+	GuideToken     string
+	Enabled        bool
+	CreatedAt      string
+	QuotaBytes     int64  // 0 = unlimited
+	ExpiresAt      string // "" = never, otherwise YYYY-MM-DD (inclusive end of day)
+	Note           string // optional human-readable label (e.g. "老妈 iPhone")
+	ResetDay       int    // 0 = disabled, 1..28 = auto reset traffic on this day each month
+	LastResetMonth string // YYYY-MM of most recent automatic monthly reset
+	Warned80       bool   // true once 80% quota notification has been dispatched for current cycle
 }
 
 // IsExpired reports whether the client's optional expiry date has passed.
@@ -248,7 +261,11 @@ func (s *Store) init() error {
 		enabled INTEGER NOT NULL DEFAULT 1,
 		created_at TEXT NOT NULL,
 		quota_bytes INTEGER NOT NULL DEFAULT 0,
-		expires_at TEXT NOT NULL DEFAULT ''
+		expires_at TEXT NOT NULL DEFAULT '',
+		note TEXT NOT NULL DEFAULT '',
+		reset_day INTEGER NOT NULL DEFAULT 0,
+		last_reset_month TEXT NOT NULL DEFAULT '',
+		warned_80 INTEGER NOT NULL DEFAULT 0
 	);
 	CREATE TABLE IF NOT EXISTS operation_logs (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -312,6 +329,26 @@ func (s *Store) migrateClients() error {
 	}
 	if !cols["expires_at"] {
 		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN expires_at TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	if !cols["note"] {
+		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN note TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	if !cols["reset_day"] {
+		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN reset_day INTEGER NOT NULL DEFAULT 0`); err != nil {
+			return err
+		}
+	}
+	if !cols["last_reset_month"] {
+		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN last_reset_month TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	if !cols["warned_80"] {
+		if _, err := s.db.Exec(`ALTER TABLE clients ADD COLUMN warned_80 INTEGER NOT NULL DEFAULT 0`); err != nil {
 			return err
 		}
 	}
@@ -417,16 +454,17 @@ func (s *Store) BumpSessionEpoch() (int, error) {
 
 // --- Clients ---
 
-const clientCols = `id,name,uuid,password,sub_token,guide_token,enabled,created_at,COALESCE(quota_bytes,0),COALESCE(expires_at,'')`
+const clientCols = `id,name,uuid,password,sub_token,guide_token,enabled,created_at,COALESCE(quota_bytes,0),COALESCE(expires_at,''),COALESCE(note,''),COALESCE(reset_day,0),COALESCE(last_reset_month,''),COALESCE(warned_80,0)`
 
 func scanClient(scanner interface{ Scan(...any) error }) (*Client, error) {
 	var c Client
-	var enabled int
+	var enabled, warned int
 	if err := scanner.Scan(&c.ID, &c.Name, &c.UUID, &c.Password, &c.SubToken, &c.GuideToken,
-		&enabled, &c.CreatedAt, &c.QuotaBytes, &c.ExpiresAt); err != nil {
+		&enabled, &c.CreatedAt, &c.QuotaBytes, &c.ExpiresAt, &c.Note, &c.ResetDay, &c.LastResetMonth, &warned); err != nil {
 		return nil, err
 	}
 	c.Enabled = enabled != 0
+	c.Warned80 = warned != 0
 	return &c, nil
 }
 
@@ -479,12 +517,39 @@ func (s *Store) AddClient(name string) (bool, error) {
 }
 
 func (s *Store) AddClientWithLimits(name string, quotaBytes int64, expiresAt string) (bool, error) {
+	return s.AddClientFull(name, quotaBytes, expiresAt, "", 0)
+}
+
+func clampResetDay(day int) int {
+	if day < 1 {
+		return 0
+	}
+	if day > 28 {
+		return 28
+	}
+	return day
+}
+
+func (s *Store) AddClientFull(name string, quotaBytes int64, expiresAt, note string, resetDay int) (bool, error) {
 	if quotaBytes < 0 {
 		quotaBytes = 0
 	}
+	resetDay = clampResetDay(resetDay)
+	note = strings.TrimSpace(note)
+	if len([]rune(note)) > 64 {
+		note = string([]rune(note)[:64])
+	}
+	lastReset := ""
+	if resetDay > 0 {
+		// Initialize to current month if today is already >= resetDay so a freshly added client isn't immediately reset.
+		now := time.Now()
+		if now.Day() >= resetDay {
+			lastReset = now.Format("2006-01")
+		}
+	}
 	_, err := s.db.Exec(
-		`INSERT INTO clients(name,uuid,password,sub_token,guide_token,enabled,created_at,quota_bytes,expires_at) VALUES (?,?,?,?,?,1,?,?,?)`,
-		name, uuid.NewString(), randomURLSafe(16), NewSubToken(), NewSubToken(), nowStamp(), quotaBytes, expiresAt,
+		`INSERT INTO clients(name,uuid,password,sub_token,guide_token,enabled,created_at,quota_bytes,expires_at,note,reset_day,last_reset_month,warned_80) VALUES (?,?,?,?,?,1,?,?,?,?,?,?,0)`,
+		name, uuid.NewString(), randomURLSafe(16), NewSubToken(), NewSubToken(), nowStamp(), quotaBytes, expiresAt, note, resetDay, lastReset,
 	)
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
@@ -499,8 +564,113 @@ func (s *Store) UpdateClientLimits(name string, quotaBytes int64, expiresAt stri
 	if quotaBytes < 0 {
 		quotaBytes = 0
 	}
-	_, err := s.db.Exec(`UPDATE clients SET quota_bytes=?, expires_at=? WHERE name=?`, quotaBytes, expiresAt, name)
+	_, err := s.db.Exec(`UPDATE clients SET quota_bytes=?, expires_at=?, warned_80=0 WHERE name=?`, quotaBytes, expiresAt, name)
 	return err
+}
+
+func (s *Store) UpdateClientLimitsAndMeta(name string, quotaBytes int64, expiresAt, note string, resetDay int) error {
+	if quotaBytes < 0 {
+		quotaBytes = 0
+	}
+	resetDay = clampResetDay(resetDay)
+	note = strings.TrimSpace(note)
+	if len([]rune(note)) > 64 {
+		note = string([]rune(note)[:64])
+	}
+	_, err := s.db.Exec(
+		`UPDATE clients SET quota_bytes=?, expires_at=?, note=?, reset_day=?, warned_80=0 WHERE name=?`,
+		quotaBytes, expiresAt, note, resetDay, name,
+	)
+	return err
+}
+
+// ResetClientTraffic zeroes accumulated uplink/downlink for a client and clears its 80% warning flag.
+// If reenable is true and the client is not expired, it also re-enables the client.
+func (s *Store) ResetClientTraffic(name string, reenable bool) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`INSERT INTO traffic(name,uplink,downlink,last_seen) VALUES (?,0,0,'') ON CONFLICT(name) DO UPDATE SET uplink=0, downlink=0`, name); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE clients SET warned_80=0 WHERE name=?`, name); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	if reenable {
+		if _, err := tx.Exec(`UPDATE clients SET enabled=1 WHERE name=?`, name); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ProcessMonthlyResets resets traffic for clients whose reset_day (1..28) has arrived for the current month.
+// Returns names of clients that were reset (and potentially re-enabled).
+func (s *Store) ProcessMonthlyResets() ([]string, error) {
+	return s.ProcessMonthlyResetsAt(time.Now())
+}
+
+func (s *Store) ProcessMonthlyResetsAt(now time.Time) ([]string, error) {
+	clients, err := s.ListClients()
+	if err != nil {
+		return nil, err
+	}
+	ym := now.Format("2006-01")
+	day := now.Day()
+	var resetNames []string
+	for _, c := range clients {
+		if c.ResetDay < 1 || c.ResetDay > 28 {
+			continue
+		}
+		if day < c.ResetDay || c.LastResetMonth == ym {
+			continue
+		}
+		reenable := !c.IsExpired(now)
+		if err := s.ResetClientTraffic(c.Name, reenable); err != nil {
+			return resetNames, err
+		}
+		_, _ = s.db.Exec(`UPDATE clients SET last_reset_month=? WHERE name=?`, ym, c.Name)
+		s.LogAction("monthly reset", c.Name, "ok", fmt.Sprintf("每月 %d 日自动清零流量", c.ResetDay))
+		resetNames = append(resetNames, c.Name)
+	}
+	return resetNames, nil
+}
+
+// CheckQuotaWarnings finds enabled clients that reached 80%..99% of quota without prior alert,
+// marks them warned_80=1, and returns them for notification dispatch.
+func (s *Store) CheckQuotaWarnings() ([]Client, error) {
+	clients, err := s.ListClients()
+	if err != nil {
+		return nil, err
+	}
+	traffic := s.AllTraffic()
+	var warned []Client
+	for _, c := range clients {
+		if !c.Enabled || c.QuotaBytes <= 0 || c.Warned80 {
+			continue
+		}
+		tr := traffic[c.Name]
+		used := tr.Uplink + tr.Downlink
+		if used*100 >= c.QuotaBytes*80 && used < c.QuotaBytes {
+			if _, err := s.db.Exec(`UPDATE clients SET warned_80=1 WHERE name=?`, c.Name); err == nil {
+				c.Warned80 = true
+				warned = append(warned, c)
+			}
+		}
+	}
+	return warned, nil
+}
+
+// RecentFailedLoginsFromIP counts failed login attempts from an IP within windowSec.
+func (s *Store) RecentFailedLoginsFromIP(ip string, windowSec int) int {
+	cutoff := time.Now().Add(-time.Duration(windowSec) * time.Second).Format(TimeLayout)
+	var cnt int
+	_ = s.db.QueryRow(`SELECT COUNT(*) FROM login_logs WHERE ip=? AND success=0 AND created_at>=?`, ip, cutoff).Scan(&cnt)
+	return cnt
 }
 
 func (s *Store) SetClientEnabled(name string, enabled bool) error {
@@ -568,8 +738,8 @@ func (s *Store) RestoreClient(c *Client, tr *Traffic) error {
 		en = 1
 	}
 	if _, err := tx.Exec(
-		`INSERT INTO clients(id,name,uuid,password,sub_token,guide_token,enabled,created_at,quota_bytes,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)`,
-		c.ID, c.Name, c.UUID, c.Password, c.SubToken, c.GuideToken, en, c.CreatedAt, c.QuotaBytes, c.ExpiresAt,
+		`INSERT INTO clients(id,name,uuid,password,sub_token,guide_token,enabled,created_at,quota_bytes,expires_at,note,reset_day,last_reset_month,warned_80) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,0)`,
+		c.ID, c.Name, c.UUID, c.Password, c.SubToken, c.GuideToken, en, c.CreatedAt, c.QuotaBytes, c.ExpiresAt, c.Note, c.ResetDay, c.LastResetMonth,
 	); err != nil {
 		_ = tx.Rollback()
 		return err

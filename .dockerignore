@@ -1,0 +1,6 @@
+.git
+dist
+docs
+*.db
+*.exe
+nodepanel

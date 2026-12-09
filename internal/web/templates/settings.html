@@ -38,6 +38,115 @@
       </div>
       <button class="button primary" type="submit">保存</button>
     </form>
+    <form class="settings-form settings-form-divider" method="post" action="/settings/logout-all"
+          data-confirm="将强制所有已登录的浏览器和手机退出，当前页面也会立即回到登录页。确定继续吗？">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="inline-setting update-setting">
+        <div>
+          <strong>全部设备下线</strong>
+          <p class="kv-muted">怀疑账号在陌生设备登录时，一键作废所有历史会话。</p>
+        </div>
+        <button class="button secondary compact" type="submit">全部下线</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card" id="totp-card">
+    <header class="card-head">
+      <h2>两步验证（2FA）</h2>
+      {{if .TOTPEnabled}}<span class="badge ok">已启用</span>{{else}}<span class="badge muted">未启用</span>{{end}}
+    </header>
+    <div class="card-body">
+      {{if .TOTPRecoveryCodes}}
+      <div class="recovery-box" role="region" aria-label="一次性恢复码">
+        <strong>请立即保存以下 8 个一次性恢复码（仅显示本次）</strong>
+        <p class="kv-muted">手机丢失或无法获取动态验证码时，可使用任意一条恢复码登录：</p>
+        <div class="recovery-grid" id="recovery-codes-text">
+          {{range .TOTPRecoveryCodes}}<code>{{.}}</code>{{end}}
+        </div>
+        <button class="button secondary compact" type="button" data-copy-target="recovery-codes-text">复制全部恢复码</button>
+      </div>
+      {{end}}
+
+      {{if .TOTPEnabled}}
+      <p class="kv-muted">每次登录管理面板都需要输入验证器 App 的 6 位动态码（支持 Apple 密码、Google Authenticator 等）。</p>
+      <form class="totp-disable-form" method="post" action="/settings/totp/disable"
+            data-confirm="关闭两步验证会降低面板安全性。确定关闭吗？">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <div class="field">
+          <label for="totp-disable-pw">输入当前管理密码以关闭 2FA</label>
+          <div class="password-input">
+            <input id="totp-disable-pw" name="current_password" type="password" required autocomplete="current-password">
+            <button type="button" data-password-toggle="totp-disable-pw">显示</button>
+          </div>
+        </div>
+        <button class="button secondary compact" type="submit">关闭两步验证</button>
+      </form>
+      {{else if .TOTPPendingSecret}}
+      <div class="totp-setup-box">
+        <img class="sub-qr" src="/settings/totp/qr.png" alt="两步验证配置二维码">
+        <div class="totp-setup-copy">
+          <p class="kv-muted">使用 <b>Apple 密码</b>、<b>Google Authenticator</b> 或 <b>1Password</b> 扫描二维码，或手动输入密钥：</p>
+          <div class="share-line">
+            <input id="totp-secret-val" value="{{.TOTPPendingSecret}}" readonly aria-label="两步验证密钥">
+            <button class="icon-button" type="button" data-copy-target="totp-secret-val">复制</button>
+          </div>
+          <form class="totp-verify-form" method="post" action="/settings/totp/enable">
+            <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+            <div class="input-action">
+              <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+                     placeholder="输入 App 显示的 6 位数字" required autocomplete="one-time-code">
+              <button class="button primary" type="submit">验证并启用</button>
+            </div>
+          </form>
+        </div>
+      </div>
+      {{else}}
+      <form method="post" action="/settings/totp/setup">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <div class="inline-setting update-setting">
+          <div>
+            <strong>使用动态验证码保护管理面板</strong>
+            <p class="kv-muted">基于标准 RFC 6238 TOTP，零外部服务依赖，启用后同时生成 8 个一次性恢复码。</p>
+          </div>
+          <button class="button secondary compact" type="submit">开始配置</button>
+        </div>
+      </form>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="card" id="notify-card">
+    <header class="card-head"><h2>通知告警（Telegram / Webhook）</h2></header>
+    <form class="card-body settings-form" method="post" action="/settings/notify">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="relay-grid">
+        <div class="field compact-field">
+          <label for="tg-bot-token">Telegram Bot Token</label>
+          <input id="tg-bot-token" name="tg_bot_token" value="{{index .Settings "tg_bot_token"}}" placeholder="留空表示不启用 Telegram" autocomplete="off">
+        </div>
+        <div class="field compact-field">
+          <label for="tg-chat-id">Telegram Chat ID</label>
+          <input id="tg-chat-id" name="tg_chat_id" value="{{index .Settings "tg_chat_id"}}" placeholder="例如：123456789" autocomplete="off">
+        </div>
+      </div>
+      <div class="field notify-webhook-field">
+        <label for="webhook-url">通用 Webhook URL（可选）</label>
+        <input id="webhook-url" name="webhook_url" type="url" value="{{index .Settings "webhook_url"}}" placeholder="https://example.com/hook（POST JSON）" autocomplete="off">
+      </div>
+      <div class="field">
+        <label>触发事件</label>
+        <div class="notify-checks">
+          <label class="notify-check"><input type="checkbox" name="notify_events" value="quota"{{if .NotifyQuota}} checked{{end}}> <span>流量达 80% 预警与超限/到期暂停</span></label>
+          <label class="notify-check"><input type="checkbox" name="notify_events" value="login_fail"{{if .NotifyLoginFail}} checked{{end}}> <span>连续登录失败安全告警</span></label>
+          <label class="notify-check"><input type="checkbox" name="notify_events" value="cert"{{if .NotifyCert}} checked{{end}}> <span>HTTPS 证书 7 天内到期提醒</span></label>
+        </div>
+      </div>
+      <div class="notify-actions">
+        <button class="button primary" type="submit">保存告警配置</button>
+        <button class="button secondary" type="submit" name="send_test" value="1">保存并测试发送</button>
+      </div>
+    </form>
   </section>
 
   <div class="settings-side">
@@ -136,6 +245,13 @@
             <span class="rescue-cmd-hint" data-copy-hint>复制</span>
           </button>
         </div>
+        <div class="rescue-row">
+          <span>一键卸载</span>
+          <button class="rescue-cmd" type="button" data-copy-target="cmd-uninstall" title="复制卸载命令">
+            <span id="cmd-uninstall">nodepanel uninstall</span>
+            <span class="rescue-cmd-hint" data-copy-hint>复制</span>
+          </button>
+        </div>
       </div>
     </section>
   </div>
@@ -148,10 +264,17 @@
     <p class="card-note">不确定的话保持默认。修改服务器、端口、伪装域名或连接方式后，需要把新链接重新发给用户。</p>
 
     <div class="field">
-      <label for="public-host">服务器地址</label>
+      <label for="public-host">服务器地址（支持公网 IP 或自定义域名）</label>
       <input id="public-host" name="public_host" value="{{index .Settings "public_host"}}"
-             placeholder="留空则自动探测" autocomplete="off">
-      <small>换了服务器 IP，或者想改用域名时，在这里改。所有连接链接都会跟着更新。</small>
+             placeholder="留空则自动探测，例如 203.0.113.5 或 vpn.example.com" autocomplete="off">
+      <small>支持填写公网 IPv4 或你自己的域名（如搭配 Cloudflare / 反代或 DNS-01 证书）。所有订阅与节点链接都会同步更新。</small>
+    </div>
+
+    <div class="field">
+      <label for="node-prefix">节点名称前缀（可选）</label>
+      <input id="node-prefix" name="node_prefix" maxlength="32" value="{{.NodePrefix}}"
+             placeholder="例如：🇯🇵 日本-1 或 香港家宽" autocomplete="off">
+      <small>设置后，客户端订阅列表中的节点会显示为「前缀 · 日常连接」，方便区分多台服务器。</small>
     </div>
 
     <div class="field">

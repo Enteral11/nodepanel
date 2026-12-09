@@ -22,6 +22,7 @@ import (
 
 	"github.com/Enteral11/nodepanel/internal/brand"
 	"github.com/Enteral11/nodepanel/internal/links"
+	"github.com/Enteral11/nodepanel/internal/notify"
 	"github.com/Enteral11/nodepanel/internal/singbox"
 	"github.com/Enteral11/nodepanel/internal/store"
 	"github.com/Enteral11/nodepanel/internal/sysops"
@@ -257,7 +258,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Hidden login path.
+	// Hidden login path & optional 2FA verification step.
 	if path == s.loginURL() {
 		if r.Method == http.MethodGet {
 			s.handleLoginGet(w, r)
@@ -265,6 +266,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if r.Method == http.MethodPost {
 			s.handleLoginPost(w, r)
+			return
+		}
+		writeNotFound(w)
+		return
+	}
+	if path == s.loginURL()+"/2fa" {
+		if r.Method == http.MethodGet {
+			s.handleLogin2FAGet(w, r)
+			return
+		}
+		if r.Method == http.MethodPost {
+			s.handleLogin2FAPost(w, r)
 			return
 		}
 		writeNotFound(w)
@@ -281,6 +294,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/" && r.Method == http.MethodGet:
 		s.handleDashboard(w, r, sess)
+	case path == "/api/overview" && r.Method == http.MethodGet:
+		s.handleAPIOverview(w, r, sess)
+	case path == "/api/health-check" && r.Method == http.MethodPost:
+		s.handleAPIHealthCheck(w, r, sess)
 	case path == "/repair" && r.Method == http.MethodPost:
 		s.handleRepair(w, r, sess)
 	case path == "/users" && r.Method == http.MethodGet:
@@ -298,6 +315,18 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSettingsGet(w, r, sess)
 	case path == "/settings/account" && r.Method == http.MethodPost:
 		s.handleSettingsAccount(w, r, sess)
+	case path == "/settings/logout-all" && r.Method == http.MethodPost:
+		s.handleLogoutAll(w, r, sess)
+	case path == "/settings/totp/setup" && r.Method == http.MethodPost:
+		s.handleTOTPSetup(w, r, sess)
+	case path == "/settings/totp/qr.png" && r.Method == http.MethodGet:
+		s.handleTOTPQR(w, r, sess)
+	case path == "/settings/totp/enable" && r.Method == http.MethodPost:
+		s.handleTOTPEnable(w, r, sess)
+	case path == "/settings/totp/disable" && r.Method == http.MethodPost:
+		s.handleTOTPDisable(w, r, sess)
+	case path == "/settings/notify" && r.Method == http.MethodPost:
+		s.handleSettingsNotify(w, r, sess)
 	case path == "/settings/server" && r.Method == http.MethodPost:
 		s.handleSettingsServer(w, r, sess)
 	case path == "/settings/rescan-sni" && r.Method == http.MethodPost:
@@ -375,10 +404,42 @@ func humanSince(stamp string) string {
 
 // --- Auth Handlers ---
 
+type pending2FA struct {
+	Username string `json:"u"`
+	IAT      int64  `json:"t"`
+}
+
+func pending2FACookieName() string { return brand.CLIName() + "_2fa" }
+func flashRecoveryCookie() string  { return brand.CLIName() + "_rec" }
+
+func (s *Server) issueSessionCookie(w http.ResponseWriter, r *http.Request, username string) error {
+	tok, err := s.Signer.Sign(brand.CLIName()+"-web", SessionData{
+		Username: username,
+		CSRF:     randomCSRF(),
+		IAT:      time.Now().Unix(),
+		Epoch:    s.Store.GetSessionEpoch(),
+	})
+	if err != nil {
+		return err
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName(),
+		Value:    tok,
+		Path:     "/",
+		MaxAge:   s.sessionMaxAge(),
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   sysops.IsSecureRequest(r),
+	})
+	return nil
+}
+
 func (s *Server) handleLoginGet(w http.ResponseWriter, r *http.Request) {
+	msg, errMsg := s.readNotices(r)
 	s.Renderer.Render(w, http.StatusOK, "login.html", map[string]any{
 		"LoginPath": s.loginURL(),
-		"Error":     "",
+		"Msg":       msg,
+		"Error":     errMsg,
 	})
 }
 
@@ -404,32 +465,134 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	ok := s.Store.VerifyAdmin(username, password)
 	s.Store.RecordLogin(username, ip, ok)
 	if !ok {
+		if fails := s.Store.RecentFailedLoginsFromIP(ip, LoginWindowSec); fails >= 3 {
+			notify.SendAsync(s.Store.AllSettings(), "login_fail", "面板登录失败告警",
+				fmt.Sprintf("来源 IP：%s\n尝试账号：%s\n近 10 分钟内已失败 %d 次", ip, username, fails))
+		}
 		s.Renderer.Render(w, http.StatusOK, "login.html", map[string]any{
 			"LoginPath": s.loginURL(),
 			"Error":     "账号或密码不正确。",
 		})
 		return
 	}
-	tok, err := s.Signer.Sign(brand.CLIName()+"-web", SessionData{
-		Username: username,
-		CSRF:     randomCSRF(),
-		IAT:      time.Now().Unix(),
-		Epoch:    s.Store.GetSessionEpoch(),
-	})
-	if err != nil {
+	if s.Store.GetSetting("totp_enabled", "0") == "1" && s.Store.GetSetting("totp_secret", "") != "" {
+		ptok, err := s.Signer.Sign(brand.CLIName()+"-2fa", pending2FA{Username: username, IAT: time.Now().Unix()})
+		if err != nil {
+			http.Error(w, "2fa error", http.StatusInternalServerError)
+			return
+		}
+		http.SetCookie(w, &http.Cookie{
+			Name:     pending2FACookieName(),
+			Value:    ptok,
+			Path:     s.loginURL(),
+			MaxAge:   300,
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+			Secure:   sysops.IsSecureRequest(r),
+		})
+		http.Redirect(w, r, s.loginURL()+"/2fa", http.StatusFound)
+		return
+	}
+	if err := s.issueSessionCookie(w, r, username); err != nil {
 		http.Error(w, "session error", http.StatusInternalServerError)
 		return
 	}
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (s *Server) readPending2FA(r *http.Request) *pending2FA {
+	c, err := r.Cookie(pending2FACookieName())
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	var p pending2FA
+	if err := s.Signer.Verify(brand.CLIName()+"-2fa", c.Value, &p); err != nil {
+		return nil
+	}
+	age := time.Now().Unix() - p.IAT
+	if age < 0 || age > 300 {
+		return nil
+	}
+	return &p
+}
+
+func (s *Server) handleLogin2FAGet(w http.ResponseWriter, r *http.Request) {
+	if s.readPending2FA(r) == nil {
+		http.Redirect(w, r, s.loginURL(), http.StatusFound)
+		return
+	}
+	s.Renderer.Render(w, http.StatusOK, "login-2fa.html", map[string]any{
+		"ActionPath": s.loginURL() + "/2fa",
+		"LoginPath":  s.loginURL(),
+		"Error":      "",
+	})
+}
+
+func (s *Server) handleLogin2FAPost(w http.ResponseWriter, r *http.Request) {
+	p := s.readPending2FA(r)
+	if p == nil {
+		http.Redirect(w, r, s.loginURL(), http.StatusFound)
+		return
+	}
+	ip := clientIP(r)
+	if !s.RateLimiter.Allow("2fa", p.Username, ip, 10, 5*time.Minute) {
+		s.Renderer.Render(w, http.StatusTooManyRequests, "login-2fa.html", map[string]any{
+			"ActionPath": s.loginURL() + "/2fa",
+			"LoginPath":  s.loginURL(),
+			"Error":      "验证码尝试过于频繁，请 5 分钟后再试。",
+		})
+		return
+	}
+	_ = r.ParseForm()
+	code := strings.TrimSpace(r.FormValue("code"))
+	secret := s.Store.GetSetting("totp_secret", "")
+	valid := VerifyTOTP(secret, code, time.Now())
+	usedRecovery := false
+	if !valid {
+		if matched, nextJSON := ConsumeRecoveryCode(s.Store.GetSetting("totp_recovery_hashes", ""), code); matched {
+			valid = true
+			usedRecovery = true
+			_ = s.Store.SetSetting("totp_recovery_hashes", nextJSON)
+		}
+	}
+	if !valid {
+		s.Store.RecordLogin(p.Username, ip, false)
+		s.Renderer.Render(w, http.StatusUnauthorized, "login-2fa.html", map[string]any{
+			"ActionPath": s.loginURL() + "/2fa",
+			"LoginPath":  s.loginURL(),
+			"Error":      "验证码或恢复码不正确，请重试。",
+		})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: pending2FACookieName(), Value: "", Path: s.loginURL(), MaxAge: -1, HttpOnly: true,
+	})
+	if err := s.issueSessionCookie(w, r, p.Username); err != nil {
+		http.Error(w, "session error", http.StatusInternalServerError)
+		return
+	}
+	if usedRecovery {
+		s.Store.LogAction("2fa recovery", p.Username, "ok", ip)
+	}
+	http.Redirect(w, r, "/", http.StatusFound)
+}
+
+func (s *Server) handleLogoutAll(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if !s.verifyCSRF(w, r, sess) {
+		return
+	}
+	_, _ = s.Store.BumpSessionEpoch()
+	s.Store.LogAction("logout all", sess.Username, "ok", clientIP(r))
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName(),
-		Value:    tok,
+		Value:    "",
 		Path:     "/",
-		MaxAge:   s.sessionMaxAge(),
+		MaxAge:   -1,
 		HttpOnly: true,
 		SameSite: http.SameSiteLaxMode,
 		Secure:   sysops.IsSecureRequest(r),
 	})
-	http.Redirect(w, r, "/", http.StatusFound)
+	s.redirectWithMessage(w, r, s.loginURL(), "已强制所有设备下线，请重新登录。", "")
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, sess *SessionData) {
@@ -454,11 +617,13 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request, sess *Sess
 type HomeClientRow struct {
 	ID         int64
 	Name       string
+	Note       string
 	Enabled    bool
 	Online     bool
 	Traffic    string
 	QuotaLabel string
 	ExpiresAt  string
+	ResetDay   int
 	LastSeen   string
 }
 
@@ -557,10 +722,49 @@ type GuideView struct {
 	DeepLinks  map[string]string
 }
 
-func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *SessionData) {
-	if paused, _ := s.Store.EnforceLimits(); len(paused) > 0 {
+func parseResetDay(raw string) (int, error) {
+	s := strings.TrimSpace(raw)
+	if s == "" || s == "0" {
+		return 0, nil
+	}
+	d, err := strconv.Atoi(s)
+	if err != nil || d < 1 || d > 28 {
+		return 0, fmt.Errorf("每月重置日请填 1 到 28 之间的整数（留空或 0 表示不自动重置）")
+	}
+	return d, nil
+}
+
+func (s *Server) runScheduledChecks() {
+	resets, _ := s.Store.ProcessMonthlyResets()
+	paused, _ := s.Store.EnforceLimits()
+	if len(resets) > 0 || len(paused) > 0 {
 		_ = s.applyConfig()
 	}
+	settings := s.Store.AllSettings()
+	if len(paused) > 0 {
+		notify.SendAsync(settings, "quota", "用户超限/到期已自动暂停",
+			"受影响用户："+strings.Join(paused, "、"))
+	}
+	if warned, _ := s.Store.CheckQuotaWarnings(); len(warned) > 0 {
+		names := make([]string, 0, len(warned))
+		for _, c := range warned {
+			names = append(names, c.Name)
+		}
+		notify.SendAsync(settings, "quota", "用户流量已达 80% 预警",
+			"接近配额上限的用户："+strings.Join(names, "、"))
+	}
+}
+
+func (s *Server) certInfo() (days int, notAfter string, hasInfo bool, warn bool) {
+	if s.Preview {
+		return 84, time.Now().AddDate(0, 0, 84).Format(store.DateLayout), true, false
+	}
+	d, na, ok := CertDaysRemaining(s.DataRoot)
+	return d, na, ok, ok && d <= 7
+}
+
+func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	s.runScheduledChecks()
 	settings := s.Store.AllSettings()
 	clients, _ := s.Store.ListClients()
 	traffic := s.Store.AllTraffic()
@@ -592,15 +796,18 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *S
 		rows = append(rows, HomeClientRow{
 			ID:         c.ID,
 			Name:       c.Name,
+			Note:       c.Note,
 			Enabled:    c.Enabled,
 			Online:     online,
 			Traffic:    tStr,
 			QuotaLabel: qLabel,
 			ExpiresAt:  c.ExpiresAt,
+			ResetDay:   c.ResetDay,
 			LastSeen:   humanSince(tr.LastSeen),
 		})
 	}
 	dailyBars, dailyPeak := buildDailyBars(s.Store.RecentDailyTraffic(7))
+	certDays, certNotAfter, certHasInfo, certWarn := s.certInfo()
 
 	var guideView *GuideView
 	if gn := r.URL.Query().Get("guide"); gn != "" {
@@ -674,6 +881,105 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *S
 		"PlatformHelpURL": brand.HelpURL(),
 		"DailyBars":       dailyBars,
 		"DailyPeak":       dailyPeak,
+		"CertDays":        certDays,
+		"CertNotAfter":    certNotAfter,
+		"CertHasInfo":     certHasInfo,
+		"CertWarn":        certWarn,
+	})
+}
+
+func (s *Server) handleAPIOverview(w http.ResponseWriter, r *http.Request, _ *SessionData) {
+	clients, _ := s.Store.ListClients()
+	traffic := s.Store.AllTraffic()
+	running := s.Preview || singbox.ServiceRunning()
+	var activeCount, recentCount int
+	var totalUp, totalDown int64
+	type apiClient struct {
+		Name     string `json:"name"`
+		Enabled  bool   `json:"enabled"`
+		Online   bool   `json:"online"`
+		Traffic  string `json:"traffic"`
+		LastSeen string `json:"last_seen"`
+	}
+	list := make([]apiClient, 0, len(clients))
+	for _, c := range clients {
+		if c.Enabled {
+			activeCount++
+		}
+		tr := traffic[c.Name]
+		tot := tr.Uplink + tr.Downlink
+		totalUp += tr.Uplink
+		totalDown += tr.Downlink
+		on := c.Enabled && recentlyActive(tr.LastSeen)
+		if on {
+			recentCount++
+		}
+		tStr := "—"
+		if tot > 0 {
+			tStr = humanBytes(tot)
+		}
+		ls := humanSince(tr.LastSeen)
+		if ls == "" {
+			ls = "—"
+		}
+		list = append(list, apiClient{
+			Name: c.Name, Enabled: c.Enabled, Online: on, Traffic: tStr, LastSeen: ls,
+		})
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"running":          running,
+		"client_count":     len(clients),
+		"active_count":     activeCount,
+		"recent_count":     recentCount,
+		"traffic_total":    humanBytes(totalUp + totalDown),
+		"traffic_uplink":   humanBytes(totalUp),
+		"traffic_downlink": humanBytes(totalDown),
+		"has_traffic":      totalUp+totalDown > 0,
+		"clients":          list,
+	})
+}
+
+func (s *Server) handleAPIHealthCheck(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if !s.verifyCSRF(w, r, sess) {
+		return
+	}
+	settings := s.Store.AllSettings()
+	sniHost := settings["reality_sni"]
+	if sniHost == "" {
+		sniHost = singbox.FallbackSNI
+	}
+	certDays, certNotAfter, certHasInfo, _ := s.certInfo()
+
+	var sniOK bool
+	var sniMS int64
+	egressOK := true
+	running := true
+	if s.Preview {
+		sniOK = true
+		sniMS = 38
+	} else {
+		running = singbox.ServiceRunning()
+		ok, dur := singbox.ProbeSNI(sniHost, 4*time.Second)
+		sniOK = ok
+		sniMS = dur.Milliseconds()
+		if sysops.RelayAvailable(settings) && !singbox.RelayUsable(settings) {
+			egressOK = false
+		}
+		if sysops.UplinkAvailable(settings) && !singbox.UplinkUsable(settings) {
+			egressOK = false
+		}
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"running":        running,
+		"sni_host":       sniHost,
+		"sni_ok":         sniOK,
+		"sni_ms":         sniMS,
+		"egress_ok":      egressOK,
+		"cert_has_info":  certHasInfo,
+		"cert_days":      certDays,
+		"cert_not_after": certNotAfter,
 	})
 }
 
@@ -731,30 +1037,43 @@ type ConnMethodsView struct {
 }
 
 type UserRow struct {
-	ID         int64
-	Name       string
-	Enabled    bool
-	Online     bool
-	Traffic    string
-	LastSeen   string
-	QuotaBytes int64
-	QuotaGB    string
-	QuotaLabel string
-	QuotaPct   int
-	QuotaTone  string
-	ExpiresAt  string
-	Expired    bool
-	SubToken   string
-	SubURL     string
-	GuideURL   string
-	GuideCode  string
-	ConnView   ConnMethodsView
+	ID           int64
+	Name         string
+	Note         string
+	Enabled      bool
+	Online       bool
+	Traffic      string
+	LastSeen     string
+	QuotaBytes   int64
+	QuotaGB      string
+	QuotaLabel   string
+	QuotaPct     int
+	QuotaTone    string
+	ExpiresAt    string
+	Expired      bool
+	ExpiringSoon bool
+	ResetDay     int
+	SubToken     string
+	SubURL       string
+	GuideURL     string
+	GuideCode    string
+	ConnView     ConnMethodsView
+}
+
+func isExpiringSoon(expiresAt string, now time.Time) bool {
+	if expiresAt == "" {
+		return false
+	}
+	t, err := time.ParseInLocation(store.DateLayout, expiresAt, time.Local)
+	if err != nil {
+		return false
+	}
+	end := t.Add(24*time.Hour - time.Second)
+	return end.Before(now.AddDate(0, 0, 7))
 }
 
 func (s *Server) handleUsersGet(w http.ResponseWriter, r *http.Request, sess *SessionData) {
-	if paused, _ := s.Store.EnforceLimits(); len(paused) > 0 {
-		_ = s.applyConfig()
-	}
+	s.runScheduledChecks()
 	settings := s.Store.AllSettings()
 	pin := ""
 	if !s.Preview {
@@ -787,23 +1106,26 @@ func (s *Server) handleUsersGet(w http.ResponseWriter, r *http.Request, sess *Se
 			}
 		}
 		rows = append(rows, UserRow{
-			ID:         c.ID,
-			Name:       c.Name,
-			Enabled:    c.Enabled,
-			Online:     c.Enabled && recentlyActive(tr.LastSeen),
-			Traffic:    tStr,
-			LastSeen:   humanSince(tr.LastSeen),
-			QuotaBytes: c.QuotaBytes,
-			QuotaGB:    formatQuotaGB(c.QuotaBytes),
-			QuotaLabel: qLabel,
-			QuotaPct:   qPct,
-			QuotaTone:  qTone,
-			ExpiresAt:  c.ExpiresAt,
-			Expired:    c.IsExpired(now),
-			SubToken:   c.SubToken,
-			SubURL:     su,
-			GuideURL:   s.guideURL(r, c),
-			GuideCode:  s.Signer.GuideCode(c.GuideToken),
+			ID:           c.ID,
+			Name:         c.Name,
+			Note:         c.Note,
+			Enabled:      c.Enabled,
+			Online:       c.Enabled && recentlyActive(tr.LastSeen),
+			Traffic:      tStr,
+			LastSeen:     humanSince(tr.LastSeen),
+			QuotaBytes:   c.QuotaBytes,
+			QuotaGB:      formatQuotaGB(c.QuotaBytes),
+			QuotaLabel:   qLabel,
+			QuotaPct:     qPct,
+			QuotaTone:    qTone,
+			ExpiresAt:    c.ExpiresAt,
+			Expired:      c.IsExpired(now),
+			ExpiringSoon: isExpiringSoon(c.ExpiresAt, now),
+			ResetDay:     c.ResetDay,
+			SubToken:     c.SubToken,
+			SubURL:       su,
+			GuideURL:     s.guideURL(r, c),
+			GuideCode:    s.Signer.GuideCode(c.GuideToken),
 			ConnView: ConnMethodsView{
 				SubURL:   su,
 				MethodID: strconv.FormatInt(c.ID, 10),
@@ -841,7 +1163,13 @@ func (s *Server) handleUsersAdd(w http.ResponseWriter, r *http.Request, sess *Se
 		s.redirectWithMessage(w, r, failTo, "", err.Error())
 		return
 	}
-	added, err := s.Store.AddClientWithLimits(name, quotaBytes, expiresAt)
+	resetDay, err := parseResetDay(r.FormValue("reset_day"))
+	if err != nil {
+		s.redirectWithMessage(w, r, failTo, "", err.Error())
+		return
+	}
+	note := strings.TrimSpace(r.FormValue("note"))
+	added, err := s.Store.AddClientFull(name, quotaBytes, expiresAt, note, resetDay)
 	if err != nil || !added {
 		s.redirectWithMessage(w, r, failTo, "", "这个名称已经用过了，换一个。")
 		return
@@ -944,15 +1272,35 @@ func (s *Server) handleUserAction(w http.ResponseWriter, r *http.Request, sess *
 			s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), "", err.Error())
 			return
 		}
-		if err := s.Store.UpdateClientLimits(name, quotaBytes, expiresAt); err != nil {
-			s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), "", "保存限额失败："+err.Error())
+		resetDay, err := parseResetDay(r.FormValue("reset_day"))
+		if err != nil {
+			s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), "", err.Error())
 			return
 		}
-		if paused, _ := s.Store.EnforceLimits(); len(paused) > 0 {
+		note := strings.TrimSpace(r.FormValue("note"))
+		if err := s.Store.UpdateClientLimitsAndMeta(name, quotaBytes, expiresAt, note, resetDay); err != nil {
+			s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), "", "保存配置失败："+err.Error())
+			return
+		}
+		s.runScheduledChecks()
+		s.Store.LogAction("update limits", name, "ok", fmt.Sprintf("quota=%d exp=%s reset=%d", quotaBytes, expiresAt, resetDay))
+		s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), name+" 的配额、备注与周期设置已更新。", "")
+	case "reset-traffic":
+		c, _ := s.Store.GetClient(name)
+		if c == nil {
+			s.redirectWithMessage(w, r, "/users", "", "没有找到这个用户。")
+			return
+		}
+		reenable := !c.Enabled && !c.IsExpired(time.Now())
+		if err := s.Store.ResetClientTraffic(name, reenable); err != nil {
+			s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), "", "清零流量失败："+err.Error())
+			return
+		}
+		if reenable {
 			_ = s.applyConfig()
 		}
-		s.Store.LogAction("update limits", name, "ok", fmt.Sprintf("quota=%d exp=%s", quotaBytes, expiresAt))
-		s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), name+" 的流量上限与有效期已更新。", "")
+		s.Store.LogAction("reset traffic", name, "ok", "")
+		s.redirectWithMessage(w, r, "/users?open="+url.QueryEscape(name), name+" 的已用流量已清零。", "")
 	default:
 		writeNotFound(w)
 	}
@@ -1092,26 +1440,191 @@ func (s *Server) readUpdateStatus() UpdateStatus {
 	return st
 }
 
+func (s *Server) popRecoveryCodes(w http.ResponseWriter, r *http.Request) []string {
+	c, err := r.Cookie(flashRecoveryCookie())
+	if err != nil || c.Value == "" {
+		return nil
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: flashRecoveryCookie(), Value: "", Path: "/settings", MaxAge: -1, HttpOnly: true,
+	})
+	var payload struct {
+		Codes []string `json:"c"`
+		IAT   int64    `json:"t"`
+	}
+	if err := s.Signer.Verify(brand.CLIName()+"-rec", c.Value, &payload); err != nil {
+		return nil
+	}
+	if time.Now().Unix()-payload.IAT > 180 {
+		return nil
+	}
+	return payload.Codes
+}
+
 func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request, sess *SessionData) {
 	settings := s.Store.AllSettings()
 	msg, errMsg := s.readNotices(r)
+	pendingSecret := ""
+	if r.URL.Query().Get("totp_setup") == "1" {
+		pendingSecret = settings["totp_pending_secret"]
+	}
 	s.Renderer.Render(w, http.StatusOK, "settings.html", map[string]any{
-		"Active":        "settings",
-		"CSRFToken":     sess.CSRF,
-		"Msg":           msg,
-		"Error":         errMsg,
-		"AdminUsername": sess.Username,
-		"Settings":      settings,
-		"EnabledKeys":   singbox.EnabledKeys(settings),
-		"AllProtocols":  singbox.Protocols,
-		"LoginFullURL":  s.subBase(r) + s.loginURL(),
-		"PanelPort":     sysops.PanelPort(s.DataRoot),
-		"ACMEPort":      sysops.ACMEPort,
-		"FirewallRules": singbox.FirewallRules(settings),
-		"UpdateStatus":  s.readUpdateStatus(),
-		"LoginLogs":     s.Store.ListLoginLogs(15),
-		"OperationLogs": s.Store.ListOperationLogs(20),
+		"Active":            "settings",
+		"CSRFToken":         sess.CSRF,
+		"Msg":               msg,
+		"Error":             errMsg,
+		"AdminUsername":     sess.Username,
+		"Settings":          settings,
+		"EnabledKeys":       singbox.EnabledKeys(settings),
+		"AllProtocols":      singbox.Protocols,
+		"LoginFullURL":      s.subBase(r) + s.loginURL(),
+		"PanelPort":         sysops.PanelPort(s.DataRoot),
+		"ACMEPort":          sysops.ACMEPort,
+		"FirewallRules":     singbox.FirewallRules(settings),
+		"UpdateStatus":      s.readUpdateStatus(),
+		"LoginLogs":         s.Store.ListLoginLogs(15),
+		"OperationLogs":     s.Store.ListOperationLogs(20),
+		"TOTPEnabled":       settings["totp_enabled"] == "1" && settings["totp_secret"] != "",
+		"TOTPPendingSecret": pendingSecret,
+		"TOTPRecoveryCodes": s.popRecoveryCodes(w, r),
+		"NotifyQuota":       notify.EventEnabled(settings, "quota"),
+		"NotifyLoginFail":   notify.EventEnabled(settings, "login_fail"),
+		"NotifyCert":        notify.EventEnabled(settings, "cert"),
+		"NodePrefix":        settings["node_prefix"],
 	})
+}
+
+func (s *Server) handleTOTPSetup(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if !s.verifyCSRF(w, r, sess) {
+		return
+	}
+	sec := GenerateTOTPSecret()
+	_ = s.Store.SetSetting("totp_pending_secret", sec)
+	http.Redirect(w, r, "/settings?totp_setup=1#totp-card", http.StatusFound)
+}
+
+func (s *Server) handleTOTPQR(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	sec := s.Store.GetSetting("totp_pending_secret", "")
+	if sec == "" {
+		writeNotFound(w)
+		return
+	}
+	uri := OTPAuthURL(brand.ProductName(), sess.Username, sec)
+	png, err := s.qrPNG(uri)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	_, _ = w.Write(png)
+}
+
+func (s *Server) handleTOTPEnable(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if !s.verifyCSRF(w, r, sess) {
+		return
+	}
+	_ = r.ParseForm()
+	code := strings.TrimSpace(r.FormValue("code"))
+	sec := s.Store.GetSetting("totp_pending_secret", "")
+	if sec == "" {
+		s.redirectWithMessage(w, r, "/settings", "", "请先点击「开始配置两步验证」。")
+		return
+	}
+	if !VerifyTOTP(sec, code, time.Now()) {
+		s.redirectWithMessage(w, r, "/settings?totp_setup=1", "", "6 位动态验证码不正确，请确认手机时间已自动同步后重试。")
+		return
+	}
+	plain, hashes := GenerateRecoveryCodes(8)
+	hashJSON, _ := json.Marshal(hashes)
+	_ = s.Store.SetSettings(map[string]string{
+		"totp_enabled":         "1",
+		"totp_secret":          sec,
+		"totp_pending_secret":  "",
+		"totp_recovery_hashes": string(hashJSON),
+	})
+	if tok, err := s.Signer.Sign(brand.CLIName()+"-rec", map[string]any{"c": plain, "t": time.Now().Unix()}); err == nil {
+		http.SetCookie(w, &http.Cookie{
+			Name:     flashRecoveryCookie(),
+			Value:    tok,
+			Path:     "/settings",
+			MaxAge:   180,
+			HttpOnly: true,
+			SameSite: http.SameSiteLaxMode,
+			Secure:   sysops.IsSecureRequest(r),
+		})
+	}
+	s.Store.LogAction("enable 2fa", sess.Username, "ok", "")
+	s.redirectWithMessage(w, r, "/settings#totp-card", "两步验证（2FA）已启用！请立即妥善保存下方的一次性恢复码。", "")
+}
+
+func (s *Server) handleTOTPDisable(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if !s.verifyCSRF(w, r, sess) {
+		return
+	}
+	_ = r.ParseForm()
+	if !s.Store.VerifyAdmin(sess.Username, r.FormValue("current_password")) {
+		s.redirectWithMessage(w, r, "/settings#totp-card", "", "当前密码不正确，未关闭两步验证。")
+		return
+	}
+	_ = s.Store.SetSettings(map[string]string{
+		"totp_enabled":         "0",
+		"totp_secret":          "",
+		"totp_pending_secret":  "",
+		"totp_recovery_hashes": "",
+	})
+	s.Store.LogAction("disable 2fa", sess.Username, "ok", "")
+	s.redirectWithMessage(w, r, "/settings#totp-card", "已关闭两步验证。", "")
+}
+
+func (s *Server) handleSettingsNotify(w http.ResponseWriter, r *http.Request, sess *SessionData) {
+	if !s.verifyCSRF(w, r, sess) {
+		return
+	}
+	_ = r.ParseForm()
+	tgToken := strings.TrimSpace(r.FormValue("tg_bot_token"))
+	tgChat := strings.TrimSpace(r.FormValue("tg_chat_id"))
+	whURL := strings.TrimSpace(r.FormValue("webhook_url"))
+	if whURL != "" {
+		u, err := url.Parse(whURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			s.redirectWithMessage(w, r, "/settings#notify-card", "", "Webhook 地址必须是有效的 http:// 或 https:// 链接。")
+			return
+		}
+	}
+	var events []string
+	for _, ev := range r.Form["notify_events"] {
+		switch ev {
+		case "quota", "login_fail", "cert":
+			events = append(events, ev)
+		}
+	}
+	updates := map[string]string{
+		"tg_bot_token":  tgToken,
+		"tg_chat_id":    tgChat,
+		"webhook_url":   whURL,
+		"notify_events": strings.Join(events, ","),
+	}
+	_ = s.Store.SetSettings(updates)
+	s.Store.LogAction("update notify", "settings", "ok", strings.Join(events, ","))
+
+	if r.FormValue("send_test") == "1" {
+		if s.Preview {
+			s.redirectWithMessage(w, r, "/settings#notify-card", "通知设置已保存（预览模式已模拟发送测试消息）。", "")
+			return
+		}
+		all := s.Store.AllSettings()
+		if !notify.Configured(all) {
+			s.redirectWithMessage(w, r, "/settings#notify-card", "", "请至少填写 Telegram Bot Token + Chat ID 或 Webhook 地址后再测试。")
+			return
+		}
+		if err := notify.Send(all, "test", "测试告警通知", "这是一条来自 NodePanel v"+brand.Version+" 的测试消息，说明告警通道工作正常。"); err != nil {
+			s.redirectWithMessage(w, r, "/settings#notify-card", "", "设置已保存，但测试发送失败："+err.Error())
+			return
+		}
+		s.redirectWithMessage(w, r, "/settings#notify-card", "通知设置已保存，测试消息发送成功！", "")
+		return
+	}
+	s.redirectWithMessage(w, r, "/settings#notify-card", "通知告警设置已保存。", "")
 }
 
 func (s *Server) handleSettingsBackup(w http.ResponseWriter, r *http.Request, sess *SessionData) {
@@ -1222,9 +1735,9 @@ func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request, se
 	rawHost := strings.TrimSpace(r.FormValue("public_host"))
 	host := rawHost
 	if !s.Preview && rawHost != "" {
-		h, err := sysops.CanonicalPublicIPv4(rawHost)
+		h, err := sysops.CanonicalPublicHost(rawHost)
 		if err != nil {
-			s.redirectWithMessage(w, r, "/settings", "", "服务器地址格式不正确。")
+			s.redirectWithMessage(w, r, "/settings", "", err.Error())
 			return
 		}
 		host = h
@@ -1261,16 +1774,17 @@ func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request, se
 	}
 
 	before := s.Store.AllSettings()
-	if !s.Preview && before["public_host"] != "" && host != before["public_host"] {
-		s.redirectWithMessage(w, r, "/settings", "",
-			fmt.Sprintf("更换公网 IP 还需要重新签发面板证书。请先 SSH 运行 %s set-host。", brand.CLIName()))
-		return
+	hostChanged := before["public_host"] != "" && host != "" && host != before["public_host"]
+	nodePrefix := strings.TrimSpace(r.FormValue("node_prefix"))
+	if len([]rune(nodePrefix)) > 32 {
+		nodePrefix = string([]rune(nodePrefix)[:32])
 	}
 	updates := map[string]string{
 		"public_host":  host,
 		"session_days": strconv.Itoa(days),
 		"hy2_obfs":     strings.TrimSpace(r.FormValue("hy2_obfs")),
 		"protocols":    strings.Join(keys, ","),
+		"node_prefix":  nodePrefix,
 	}
 	if sni != "" {
 		updates["reality_sni"] = sni
@@ -1311,6 +1825,10 @@ func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request, se
 		return
 	}
 	s.Store.LogAction("change server", "settings", "ok", "")
+	if hostChanged {
+		s.redirectWithMessage(w, r, "/settings", "设置已保存。若已切换为自定义域名或新 IP，请确认 HTTPS 证书已匹配新地址。", "")
+		return
+	}
 	s.redirectWithMessage(w, r, "/settings", "设置已保存。", "")
 }
 
@@ -1589,11 +2107,12 @@ func (s *Server) writeSingboxProfile(w http.ResponseWriter, c store.Client) {
 			return
 		}
 	}
+	allSettings := s.Store.AllSettings()
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Subscription-Userinfo", s.userinfoHeader(c))
 	w.Header().Set("Profile-Update-Interval", "12")
-	w.Header().Set("Profile-Title", links.ProfileTitleHeader(c))
-	_ = json.NewEncoder(w).Encode(links.SingboxProfile(c, s.Store.AllSettings(), keyPin))
+	w.Header().Set("Profile-Title", links.ProfileTitleHeader(c, allSettings))
+	_ = json.NewEncoder(w).Encode(links.SingboxProfile(c, allSettings, keyPin))
 }
 
 func (s *Server) handleSub(w http.ResponseWriter, r *http.Request) {
@@ -1681,12 +2200,13 @@ func (s *Server) handleSub(w http.ResponseWriter, r *http.Request) {
 			s.writeSingboxProfile(w, *client)
 			return
 		}
+		allSettings := s.Store.AllSettings()
 		w.Header().Set("Subscription-Userinfo", s.userinfoHeader(*client))
 		w.Header().Set("Profile-Update-Interval", "12")
-		w.Header().Set("Profile-Title", links.ProfileTitleHeader(*client))
+		w.Header().Set("Profile-Title", links.ProfileTitleHeader(*client, allSettings))
 		w.Header().Set("Profile-Web-Page-Url", s.guideURL(r, *client))
 		if wantClash {
-			yamlBody, err := links.ClashSubscription(*client, s.Store.AllSettings())
+			yamlBody, err := links.ClashSubscription(*client, allSettings)
 			if err != nil {
 				http.Error(w, "# "+err.Error(), http.StatusServiceUnavailable)
 				return

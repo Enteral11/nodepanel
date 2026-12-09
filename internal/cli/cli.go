@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/Enteral11/nodepanel/internal/brand"
+	"github.com/Enteral11/nodepanel/internal/notify"
 	"github.com/Enteral11/nodepanel/internal/singbox"
 	"github.com/Enteral11/nodepanel/internal/store"
 	"github.com/Enteral11/nodepanel/internal/sysops"
@@ -82,6 +83,8 @@ func Run(args []string) int {
 		err = cmdBackup(args[1:])
 	case "restore":
 		err = cmdRestore(args[1:])
+	case "uninstall":
+		err = cmdUninstall(args[1:])
 	case "version", "--version", "-v":
 		fmt.Printf("%s v%s (Go single-binary %s/%s)\n", brand.ProductName(), brand.Version, runtime.GOOS, runtime.GOARCH)
 		return 0
@@ -116,7 +119,7 @@ func printUsage() {
   init-admin         初始化管理员账号
   reset-password     重置管理员密码
   reset-path         更换随机登录路径
-  set-host <ip>      更新服务器公网 IPv4
+  set-host <host>    更新服务器公网 IP 或自定义域名
   set-port <port>    切换面板 HTTPS 端口
   repair             重建 sing-box 配置并重启服务
   relay              配置或关闭住宅代理落地
@@ -126,6 +129,7 @@ func printUsage() {
   set-update-repo    配置更新仓库（默认 Enteral11/nodepanel）
   backup [file]      热备份面板数据库（WAL 安全快照）
   restore <file>     校验并从备份文件恢复数据库
+  uninstall          干净卸载系统服务与程序（默认保留数据，--purge 全部清除）
   version            显示版本信息
 `, brand.ProductName(), brand.Version, brand.CLIName())
 }
@@ -159,8 +163,31 @@ func cmdServe(args []string) error {
 			defer ticker.Stop()
 			for range ticker.C {
 				singbox.CollectStats(st)
-				if paused, err := st.EnforceLimits(); err == nil && len(paused) > 0 {
+				resets, _ := st.ProcessMonthlyResets()
+				paused, _ := st.EnforceLimits()
+				if len(resets) > 0 || len(paused) > 0 {
 					_ = singbox.Apply(root, st, true)
+				}
+				settings := st.AllSettings()
+				if len(paused) > 0 {
+					notify.SendAsync(settings, "quota", "用户超限/到期已自动暂停",
+						"受影响用户："+strings.Join(paused, "、"))
+				}
+				if warned, _ := st.CheckQuotaWarnings(); len(warned) > 0 {
+					names := make([]string, 0, len(warned))
+					for _, c := range warned {
+						names = append(names, c.Name)
+					}
+					notify.SendAsync(settings, "quota", "用户流量已达 80% 预警",
+						"接近配额上限的用户："+strings.Join(names, "、"))
+				}
+				if days, notAfter, ok := web.CertDaysRemaining(root); ok && days <= 7 {
+					today := time.Now().Format(store.DateLayout)
+					if settings["cert_warn_day"] != today {
+						_ = st.SetSetting("cert_warn_day", today)
+						notify.SendAsync(settings, "cert", "HTTPS 证书即将到期",
+							fmt.Sprintf("当前面板证书剩余 %d 天（到期日 %s），请检查自动续期状态。", days, notAfter))
+					}
 				}
 			}
 		}()
@@ -178,8 +205,13 @@ func cmdServe(args []string) error {
 	}
 	cert := filepath.Join(root, "web", "panel-cert-current", "fullchain.pem")
 	key := filepath.Join(root, "web", "panel-cert-current", "key.pem")
-	fmt.Printf("NodePanel Go v%s listening on https://%s\n", brand.Version, listenAddr)
-	return httpSrv.ListenAndServeTLS(cert, key)
+	tlsCfg, err := web.NewReloadingTLSConfig(cert, key)
+	if err != nil {
+		return fmt.Errorf("加载 HTTPS 证书失败：%w", err)
+	}
+	httpSrv.TLSConfig = tlsCfg
+	fmt.Printf("NodePanel Go v%s listening on https://%s (TLS hot-reload enabled)\n", brand.Version, listenAddr)
+	return httpSrv.ListenAndServeTLS("", "")
 }
 
 func cmdPreview(args []string) error {
@@ -219,13 +251,14 @@ func cmdPreview(args []string) error {
 		"guide_seen":         "1",
 		"installed_release":  "v" + brand.Version,
 		"update_repo":        "Enteral11/nodepanel",
+		"node_prefix":        "🇯🇵 日本-1",
 	})
 	if list, _ := st.ListClients(); len(list) == 0 {
 		expMyPhone := time.Now().AddDate(0, 3, 0).Format("2006-01-02")
-		expIpad := time.Now().AddDate(0, 1, 15).Format("2006-01-02")
-		_, _ = st.AddClientWithLimits("myphone", 50*(1<<30), expMyPhone)
-		_, _ = st.AddClientWithLimits("ipad_mom", 20*(1<<30), expIpad)
-		_, _ = st.AddClient("macbook_dad")
+		expIpad := time.Now().AddDate(0, 0, 5).Format("2006-01-02")
+		_, _ = st.AddClientFull("myphone", 50*(1<<30), expMyPhone, "我的 iPhone", 1)
+		_, _ = st.AddClientFull("ipad_mom", 20*(1<<30), expIpad, "老妈 iPad", 15)
+		_, _ = st.AddClientFull("macbook_dad", 0, "", "老爸 MacBook", 0)
 		_ = st.SetClientEnabled("macbook_dad", false)
 		_ = st.AddTraffic(map[string][2]int64{
 			"myphone":     {2_400_000_000, 18_600_000_000},
@@ -469,9 +502,9 @@ func cmdResetPath() error {
 
 func cmdSetHost(args []string) error {
 	if len(args) != 1 {
-		return errors.New("用法：nodepanel set-host <公网IPv4>")
+		return errors.New("用法：nodepanel set-host <公网IP或域名>")
 	}
-	host, err := sysops.CanonicalPublicIPv4(args[0])
+	host, err := sysops.CanonicalPublicHost(args[0])
 	if err != nil {
 		return err
 	}
@@ -937,5 +970,69 @@ func cmdRestore(args []string) error {
 		return err
 	}
 	fmt.Println("数据库校验通过并已恢复。请执行 nodepanel repair 重建配置并重启服务。")
+	return nil
+}
+
+func cmdUninstall(args []string) error {
+	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
+	purge := fs.Bool("purge", false, "同时彻底删除数据目录、证书和 sing-box")
+	yes := fs.Bool("yes", false, "跳过交互确认直接执行卸载")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if runtime.GOOS != "linux" {
+		return errors.New("uninstall 命令仅适用于 Linux systemd 部署环境")
+	}
+	if os.Geteuid() != 0 {
+		return errors.New("卸载需要 root 权限，请使用 sudo nodepanel uninstall")
+	}
+	if !*yes {
+		fmt.Printf("即将卸载 %s 系统服务与程序", brand.ProductName())
+		if *purge {
+			fmt.Printf("（含 --purge：将彻底删除 %s 与证书目录）", brand.DataRoot())
+		} else {
+			fmt.Printf("（将保留数据目录 %s，便于日后重装）", brand.DataRoot())
+		}
+		fmt.Print("。确认继续？[y/N]: ")
+		ans, _ := bufio.NewReader(os.Stdin).ReadString('\n')
+		ans = strings.ToLower(strings.TrimSpace(ans))
+		if ans != "y" && ans != "yes" {
+			fmt.Println("已取消卸载。")
+			return nil
+		}
+	}
+
+	units := []string{
+		brand.ServiceWeb + ".service",
+		brand.ServiceHelper + ".service",
+		brand.ServiceUpdate + ".service",
+		singbox.ServiceName + ".service",
+		brand.CLIName() + "-cert-renew.timer",
+		brand.CLIName() + "-cert-renew.service",
+	}
+	for _, u := range units {
+		_, _, _ = sysops.RunCmd(15*time.Second, "systemctl", "disable", "--now", u)
+		_ = os.Remove(filepath.Join("/etc/systemd/system", u))
+	}
+	_, _, _ = sysops.RunCmd(15*time.Second, "systemctl", "daemon-reload")
+
+	for _, p := range []string{
+		"/usr/local/libexec/" + brand.CLIName() + "-activate-panel-cert",
+		"/usr/local/libexec/" + brand.CLIName() + "-renew-panel-cert",
+		"/usr/local/libexec/" + brand.CLIName() + "-cert-renew",
+		"/usr/local/bin/" + brand.CLIName(),
+		"/usr/local/bin/" + brand.CLIName() + ".bak",
+	} {
+		_ = os.Remove(p)
+	}
+	if *purge {
+		_ = os.RemoveAll(brand.DataRoot())
+		_ = os.RemoveAll(brand.CertStore())
+		_ = os.RemoveAll("/etc/nodepanel-acme")
+		_ = os.Remove(brand.SingBoxBin())
+		fmt.Printf("%s 已彻底卸载（含全部数据与证书）。\n", brand.ProductName())
+	} else {
+		fmt.Printf("%s 已卸载完成。数据目录 %s 已保留，如需彻底清除可加 --purge。\n", brand.ProductName(), brand.DataRoot())
+	}
 	return nil
 }

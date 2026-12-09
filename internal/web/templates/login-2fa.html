@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>两步验证</title>
+  <link rel="stylesheet" href="{{staticPath}}/app.css?v=20261209a">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <form class="login-form" method="post" action="{{.ActionPath}}">
+      <h1>两步验证</h1>
+      {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+
+      <div class="field">
+        <label for="totp-code">6 位动态验证码或一次性恢复码</label>
+        <input id="totp-code" name="code" autocomplete="one-time-code" inputmode="text"
+               placeholder="例如：123456 或 ABCD-EF12" required autofocus>
+        <small>打开 Apple 密码 / Google Authenticator 查看当前验证码。</small>
+      </div>
+
+      <button class="button primary wide" type="submit">验证并进入</button>
+      <p class="login-hint"><a href="{{.LoginPath}}">← 返回密码登录</a></p>
+    </form>
+  </main>
+  <script src="{{staticPath}}/app.js?v=20261209a"></script>
+</body>
+</html>

@@ -112,8 +112,20 @@ func DetectPlatform(ua string) string {
 	}
 }
 
-func remark(p singbox.Protocol, clientName string) string {
+func remark(p singbox.Protocol, clientName string, settings map[string]string) string {
+	prefix := strings.TrimSpace(settings["node_prefix"])
+	if prefix != "" {
+		return prefix + " · " + p.SimpleName + "-" + clientName
+	}
 	return p.SimpleName + "-" + clientName
+}
+
+func nodeTag(p singbox.Protocol, settings map[string]string) string {
+	prefix := strings.TrimSpace(settings["node_prefix"])
+	if prefix != "" {
+		return prefix + " · " + p.SimpleName
+	}
+	return p.SimpleName
 }
 
 func spiderX(settings map[string]string, c store.Client) string {
@@ -151,7 +163,7 @@ func ShareLink(key string, c store.Client, settings map[string]string, pin strin
 	}
 	host := singbox.PublicHost(settings)
 	port := singbox.PublicProtocolPort(proto, settings)
-	rem := remark(proto, c.Name)
+	rem := remark(proto, c.Name, settings)
 	sni := settings["reality_sni"]
 	if sni == "" {
 		sni = singbox.FallbackSNI
@@ -217,8 +229,18 @@ func SubscriptionBody(c store.Client, settings map[string]string, pin string) st
 	return base64.StdEncoding.EncodeToString([]byte(b.String()))
 }
 
-func ProfileTitleHeader(c store.Client) string {
-	title := brand.ProductName() + " · " + c.Name
+func ProfileTitleHeader(c store.Client, settings ...map[string]string) string {
+	prefix := brand.ProductName()
+	if len(settings) > 0 {
+		if p := strings.TrimSpace(settings[0]["node_prefix"]); p != "" {
+			prefix = p
+		}
+	}
+	label := c.Name
+	if strings.TrimSpace(c.Note) != "" {
+		label = c.Note
+	}
+	title := prefix + " · " + label
 	return "base64:" + base64.StdEncoding.EncodeToString([]byte(title))
 }
 
@@ -260,7 +282,7 @@ func SingboxProfile(c store.Client, settings map[string]string, keyPin string) m
 	for _, k := range singbox.EnabledKeys(settings) {
 		p := singbox.ByKey[k]
 		port := singbox.PublicProtocolPort(p, settings)
-		tag := p.SimpleName
+		tag := nodeTag(p, settings)
 		var ob map[string]any
 		switch k {
 		case "vless-reality":
@@ -364,7 +386,7 @@ func ClashSubscription(c store.Client, settings map[string]string) (string, erro
 	for _, k := range keys {
 		p := singbox.ByKey[k]
 		port := singbox.PublicProtocolPort(p, settings)
-		name := remark(p, c.Name)
+		name := remark(p, c.Name, settings)
 		names = append(names, name)
 		switch k {
 		case "vless-reality":

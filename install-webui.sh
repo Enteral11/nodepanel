@@ -10,7 +10,7 @@ umask 077
 # 品牌与部署路径
 # ---------------------------------------------------------------------------
 REPO="${IVPN_REPO:-${IVPANEL_REPO:-Enteral11/nodepanel}}"
-RELEASE_TAG="${IVPANEL_RELEASE_TAG:-v2.1.0}"
+RELEASE_TAG="${IVPANEL_RELEASE_TAG:-v2.2.0}"
 SINGBOX_RELEASE_TAG="${IVPANEL_SINGBOX_TAG:-v1.0.8}"
 PRODUCT_NAME="${IVPN_PRODUCT_NAME:-NodePanel}"
 CLI_NAME="${IVPN_CLI_NAME:-nodepanel}"

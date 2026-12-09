@@ -87,7 +87,7 @@ func NewRenderer(staticPath string) (*Renderer, error) {
 		r.pages[name] = t
 	}
 
-	standalonePages := []string{"login.html", "guide-access.html", "howto.html"}
+	standalonePages := []string{"login.html", "login-2fa.html", "guide-access.html", "howto.html"}
 	for _, name := range standalonePages {
 		src, err := readTpl(name)
 		if err != nil {

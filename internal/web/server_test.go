@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"encoding/base32"
 	"encoding/base64"
 	"encoding/json"
 	"mime/multipart"
@@ -290,5 +291,144 @@ func TestV21QuotasChartBackupRestoreAndLogs(t *testing.T) {
 	}
 	if c, _ := st.GetClient("bob"); c == nil || c.QuotaBytes != 25*(1<<30) {
 		t.Fatalf("bob not restored via web upload: %+v", c)
+	}
+}
+
+func TestV22TOTP2FALiveAPIHealthCheckPrefixResetAndLogoutAll(t *testing.T) {
+	srv, st := setupTestServer(t)
+	cookie, csrf := loginCookieAndCSRF(t, srv)
+
+	// 1. Add user with note & reset_day, then zero traffic via /reset-traffic
+	addForm := url.Values{
+		"csrf_token": {csrf},
+		"name":       {"carol"},
+		"note":       {"测试手机"},
+		"reset_day":  {"10"},
+		"quota_gb":   {"20"},
+	}
+	reqAdd := httptest.NewRequest("POST", "/users/add", strings.NewReader(addForm.Encode()))
+	reqAdd.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqAdd.AddCookie(cookie)
+	rrAdd := httptest.NewRecorder()
+	srv.ServeHTTP(rrAdd, reqAdd)
+	carol, _ := st.GetClient("carol")
+	if carol == nil || carol.Note != "测试手机" || carol.ResetDay != 10 {
+		t.Fatalf("carol metadata not saved: %+v", carol)
+	}
+
+	_ = st.AddTraffic(map[string][2]int64{"carol": {1024, 2048}})
+	reqZero := httptest.NewRequest("POST", "/users/carol/reset-traffic", strings.NewReader(url.Values{"csrf_token": {csrf}}.Encode()))
+	reqZero.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqZero.AddCookie(cookie)
+	rrZero := httptest.NewRecorder()
+	srv.ServeHTTP(rrZero, reqZero)
+	if tr := st.AllTraffic()["carol"]; tr.Uplink != 0 || tr.Downlink != 0 {
+		t.Fatalf("traffic not reset: %+v", tr)
+	}
+
+	// 2. Custom domain + node_prefix in /settings/server reflected in subscriptions
+	srvForm := url.Values{
+		"csrf_token":   {csrf},
+		"public_host":  {"vpn.example.com"},
+		"panel_port":   {"2083"},
+		"session_days": {"30"},
+		"node_prefix":  {"JP-1"},
+		"protocols":    {"vless-reality", "hysteria2"},
+	}
+	reqSrv := httptest.NewRequest("POST", "/settings/server", strings.NewReader(srvForm.Encode()))
+	reqSrv.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqSrv.AddCookie(cookie)
+	rrSrv := httptest.NewRecorder()
+	srv.ServeHTTP(rrSrv, reqSrv)
+	if st.GetSetting("node_prefix", "") != "JP-1" || st.GetSetting("public_host", "") != "vpn.example.com" {
+		t.Fatalf("server settings not saved: prefix=%q host=%q", st.GetSetting("node_prefix", ""), st.GetSetting("public_host", ""))
+	}
+	rrClash := httptest.NewRecorder()
+	srv.ServeHTTP(rrClash, httptest.NewRequest("GET", "/sub/"+carol.SubToken+"?target=clash", nil))
+	if !strings.Contains(rrClash.Body.String(), "JP-1") || !strings.Contains(rrClash.Body.String(), "vpn.example.com") {
+		t.Fatalf("clash sub missing node_prefix or custom domain: %s", rrClash.Body.String())
+	}
+
+	// 3. GET /api/overview & POST /api/health-check
+	reqOv := httptest.NewRequest("GET", "/api/overview", nil)
+	reqOv.AddCookie(cookie)
+	rrOv := httptest.NewRecorder()
+	srv.ServeHTTP(rrOv, reqOv)
+	var ov map[string]any
+	if rrOv.Code != http.StatusOK || json.Unmarshal(rrOv.Body.Bytes(), &ov) != nil || ov["client_count"].(float64) < 1 {
+		t.Fatalf("GET /api/overview failed: code=%d body=%s", rrOv.Code, rrOv.Body.String())
+	}
+
+	reqHC := httptest.NewRequest("POST", "/api/health-check", strings.NewReader(url.Values{"csrf_token": {csrf}}.Encode()))
+	reqHC.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqHC.AddCookie(cookie)
+	rrHC := httptest.NewRecorder()
+	srv.ServeHTTP(rrHC, reqHC)
+	var hc map[string]any
+	if rrHC.Code != http.StatusOK || json.Unmarshal(rrHC.Body.Bytes(), &hc) != nil || hc["sni_ok"] != true {
+		t.Fatalf("POST /api/health-check failed: code=%d body=%s", rrHC.Code, rrHC.Body.String())
+	}
+
+	// 4. TOTP 2FA setup -> verify -> enable -> 2-step login -> disable
+	reqSetup := httptest.NewRequest("POST", "/settings/totp/setup", strings.NewReader(url.Values{"csrf_token": {csrf}}.Encode()))
+	reqSetup.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqSetup.AddCookie(cookie)
+	srv.ServeHTTP(httptest.NewRecorder(), reqSetup)
+	pendingSec := st.GetSetting("totp_pending_secret", "")
+	if pendingSec == "" {
+		t.Fatal("missing totp_pending_secret")
+	}
+	rawKey, _ := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(pendingSec)
+	validCode := totpCodeAt(rawKey, uint64(time.Now().Unix()/totpPeriod))
+
+	reqEn := httptest.NewRequest("POST", "/settings/totp/enable", strings.NewReader(url.Values{
+		"csrf_token": {csrf}, "code": {validCode},
+	}.Encode()))
+	reqEn.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqEn.AddCookie(cookie)
+	rrEn := httptest.NewRecorder()
+	srv.ServeHTTP(rrEn, reqEn)
+	if st.GetSetting("totp_enabled", "0") != "1" {
+		t.Fatal("expected totp_enabled=1")
+	}
+
+	// Password login now redirects to /login/2fa
+	reqL1 := httptest.NewRequest("POST", "/login", strings.NewReader(url.Values{"username": {"admin"}, "password": {"TestPass1234"}}.Encode()))
+	reqL1.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rrL1 := httptest.NewRecorder()
+	srv.ServeHTTP(rrL1, reqL1)
+	if rrL1.Code != http.StatusFound || rrL1.Header().Get("Location") != "/login/2fa" {
+		t.Fatalf("expected 2FA redirect, got %d %s", rrL1.Code, rrL1.Header().Get("Location"))
+	}
+	var p2faCookie *http.Cookie
+	for _, c := range rrL1.Result().Cookies() {
+		if strings.HasSuffix(c.Name, "_2fa") {
+			p2faCookie = c
+		}
+	}
+	if p2faCookie == nil {
+		t.Fatal("missing pending 2FA cookie")
+	}
+	reqL2 := httptest.NewRequest("POST", "/login/2fa", strings.NewReader(url.Values{"code": {validCode}}.Encode()))
+	reqL2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqL2.AddCookie(p2faCookie)
+	rrL2 := httptest.NewRecorder()
+	srv.ServeHTTP(rrL2, reqL2)
+	if rrL2.Code != http.StatusFound || rrL2.Header().Get("Location") != "/" {
+		t.Fatalf("2FA login expected redirect to /, got %d %s", rrL2.Code, rrL2.Header().Get("Location"))
+	}
+
+	// 5. Logout all devices invalidates existing session cookie
+	reqOut := httptest.NewRequest("POST", "/settings/logout-all", strings.NewReader(url.Values{"csrf_token": {csrf}}.Encode()))
+	reqOut.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	reqOut.AddCookie(cookie)
+	srv.ServeHTTP(httptest.NewRecorder(), reqOut)
+
+	rrAfter := httptest.NewRecorder()
+	reqAfter := httptest.NewRequest("GET", "/", nil)
+	reqAfter.AddCookie(cookie)
+	srv.ServeHTTP(rrAfter, reqAfter)
+	if rrAfter.Code != http.StatusNotFound {
+		t.Fatalf("expected old session cookie invalidated (404), got %d", rrAfter.Code)
 	}
 }

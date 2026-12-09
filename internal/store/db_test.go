@@ -160,3 +160,57 @@ func TestQuotasExpiryDailyTrafficAndBackupRestore(t *testing.T) {
 		t.Fatalf("healthy_u should be restored with quota: %+v", c)
 	}
 }
+
+func TestMonthlyResetTrafficClearAndQuota80Warning(t *testing.T) {
+	st, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer st.Close()
+
+	nextYear := time.Now().AddDate(1, 0, 0).Format("2006-01-02")
+	if ok, err := st.AddClientFull("monthly_u", 1000, nextYear, "老妈 iPhone", 5); !ok || err != nil {
+		t.Fatalf("AddClientFull: %v %v", ok, err)
+	}
+	c, _ := st.GetClient("monthly_u")
+	if c == nil || c.Note != "老妈 iPhone" || c.ResetDay != 5 {
+		t.Fatalf("unexpected client metadata: %+v", c)
+	}
+
+	// Hit 85% -> CheckQuotaWarnings triggers once
+	_ = st.AddTraffic(map[string][2]int64{"monthly_u": {350, 500}})
+	warned, err := st.CheckQuotaWarnings()
+	if err != nil || len(warned) != 1 || warned[0].Name != "monthly_u" {
+		t.Fatalf("expected 1 quota warning, got %v (%v)", warned, err)
+	}
+	// Second check should not duplicate alert
+	warned2, _ := st.CheckQuotaWarnings()
+	if len(warned2) != 0 {
+		t.Fatalf("expected duplicate warning suppressed, got %v", warned2)
+	}
+
+	// Exceed quota -> auto paused
+	_ = st.AddTraffic(map[string][2]int64{"monthly_u": {0, 300}})
+	paused, _ := st.EnforceLimits()
+	if len(paused) != 1 {
+		t.Fatalf("expected monthly_u auto paused, got %v", paused)
+	}
+
+	// Simulate next month day 5 -> ProcessMonthlyResetsAt resets traffic & re-enables!
+	futureReset := time.Date(time.Now().Year(), time.Now().Month()+1, 5, 10, 0, 0, 0, time.Local)
+	resets, err := st.ProcessMonthlyResetsAt(futureReset)
+	if err != nil || len(resets) != 1 || resets[0] != "monthly_u" {
+		t.Fatalf("expected monthly reset to run, got %v (%v)", resets, err)
+	}
+	c, _ = st.GetClient("monthly_u")
+	tr := st.AllTraffic()["monthly_u"]
+	if !c.Enabled || tr.Uplink != 0 || tr.Downlink != 0 || c.Warned80 {
+		t.Fatalf("client not cleanly reset: client=%+v traffic=%+v", c, tr)
+	}
+
+	// Running again in same month must be a no-op
+	resets2, _ := st.ProcessMonthlyResetsAt(futureReset.AddDate(0, 0, 2))
+	if len(resets2) != 0 {
+		t.Fatalf("expected monthly reset idempotent in same month, got %v", resets2)
+	}
+}

@@ -151,7 +151,7 @@
 </div>
 {{end}}
 
-<section class="stat-grid" aria-label="运行概览">
+<section class="stat-grid" aria-label="运行概览" data-live-overview="1">
   <div class="stat">
     <span>服务状态</span>
     <strong class="state-{{if .Ready}}ok{{else}}bad{{end}}">
@@ -161,18 +161,18 @@
   </div>
   <div class="stat">
     <span>用户</span>
-    <strong>{{.ClientCount}}</strong>
-    <small>{{.ActiveCount}} 个可用</small>
+    <strong data-live-clients>{{.ClientCount}}</strong>
+    <small data-live-active>{{.ActiveCount}} 个可用</small>
   </div>
   <div class="stat">
     <span>在线</span>
-    <strong>{{.RecentCount}}</strong>
+    <strong data-live-recent>{{.RecentCount}}</strong>
     <small>近 3 分钟</small>
   </div>
   <div class="stat">
     <span>累计流量</span>
-    <strong>{{.TrafficTotal}}</strong>
-    <small>↑ {{.TrafficUplink}} · ↓ {{.TrafficDownlink}}</small>
+    <strong data-live-traffic>{{.TrafficTotal}}</strong>
+    <small data-live-traffic-sub>↑ {{.TrafficUplink}} · ↓ {{.TrafficDownlink}}</small>
   </div>
 </section>
 
@@ -210,19 +210,22 @@
     </thead>
     <tbody>
       {{range .Clients}}
-      <tr>
-        <td class="cell-name">{{.Name}}</td>
-        <td>
+      <tr data-live-row="{{.Name}}">
+        <td class="cell-name">
+          {{.Name}}
+          {{if .Note}}<span class="cell-sub">{{.Note}}</span>{{end}}
+        </td>
+        <td data-live-status>
           {{if not .Enabled}}<span class="badge muted">已暂停</span>
           {{else if .Online}}<span class="badge ok">在线</span>
           {{else}}<span class="badge">可用</span>{{end}}
         </td>
         <td>
-          {{if .Traffic}}{{.Traffic}}{{else}}—{{end}}
-          {{if .QuotaLabel}}<span class="cell-sub">上限 {{.QuotaLabel}}</span>{{end}}
+          <span data-live-user-traffic>{{if .Traffic}}{{.Traffic}}{{else}}—{{end}}</span>
+          {{if .QuotaLabel}}<span class="cell-sub">上限 {{.QuotaLabel}}{{if gt .ResetDay 0}} · 每月 {{.ResetDay}} 日清零{{end}}</span>{{end}}
           {{if .ExpiresAt}}<span class="cell-sub">至 {{.ExpiresAt}}</span>{{end}}
         </td>
-        <td class="hide-sm">{{if .LastSeen}}{{.LastSeen}}{{else}}—{{end}}</td>
+        <td class="hide-sm" data-live-seen>{{if .LastSeen}}{{.LastSeen}}{{else}}—{{end}}</td>
         <td class="cell-action">
           <a href="/users?open={{urlencode .Name}}#user-{{.ID}}">分享</a>
         </td>
@@ -236,9 +239,20 @@
 </section>
 
 <section class="card">
-  <header class="card-head"><h2>服务器</h2></header>
+  <header class="card-head">
+    <h2>服务器</h2>
+    <button class="button secondary compact" type="button" data-health-check data-csrf="{{.CSRFToken}}">连通性自检</button>
+  </header>
+  <div class="health-strip" id="health-result" hidden role="status"></div>
   <dl class="kv">
     <dt>服务器地址</dt><dd><code>{{if .ServerHost}}{{.ServerHost}}{{else}}自动探测{{end}}</code></dd>
+    {{if .CertHasInfo}}
+    <dt>HTTPS 证书</dt>
+    <dd>
+      {{if .CertWarn}}<span class="badge warn">即将到期：剩余 {{.CertDays}} 天</span>{{else}}<span class="badge ok">剩余 {{.CertDays}} 天</span>{{end}}
+      <span class="kv-muted">有效期至 {{.CertNotAfter}}（支持零中断热加载）</span>
+    </dd>
+    {{end}}
     <dt>连接方式</dt>
     <dd>
       {{range .Protocols}}

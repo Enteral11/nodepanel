@@ -73,10 +73,10 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 
 **管理**
 
-- 用户增删、暂停、恢复、一键重置
-- 用户流量配额（GB）与到期日期自动暂停
-- 教程链接 + 访问码分离发送
-- 近 7 天流量趋势柱状图与在线状态
+- 用户增删、暂停、恢复、一键重置与流量清零
+- 流量配额（GB）、每月自动清零日、中文备注与到期自动暂停
+- 用户即时搜索与 Apple 分段筛选（全部 / 在线 / 已暂停 / 即将到期）
+- 近 7 天流量趋势图、轻量静默刷新与一键连通性自检
 
 </td>
 <td width="50%" valign="top">
@@ -95,20 +95,20 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 
 **维护**
 
-- 面板内一键检查并修复
-- 面板内一键更新（SHA-256 校验）
-- 网页端一键热备份与上传恢复
-- 安全登录日志与操作审计日志查看
+- TOTP 两步验证（2FA + 8 个一次性恢复码）与全部设备下线
+- Telegram Bot / Webhook 告警（80% 配额、登录失败、证书到期）
+- 网页端一键热备份与上传恢复、安全与操作审计日志
+- 面板内一键更新（SHA-256 校验）与 `nodepanel uninstall` 干净卸载
 
 </td>
 <td valign="top">
 
 **部署**
 
-- 自动申请 HTTPS 证书
-- 自动配置防火墙
-- 自动开启 BBR 加速
-- 支持公网 IP / NAT / 容器
+- 自动申请 HTTPS 证书并支持零中断热加载（公网 IP / 自定义域名）
+- 支持自定义节点名称前缀、自动配置防火墙与 BBR 加速
+- 支持独立公网 IP / NAT VPS / Docker Compose 多架构部署
+- 128MB–256MB 小内存 VPS 亦可流畅安装与运行
 
 </td>
 </tr>
@@ -139,22 +139,21 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 
 **同一条订阅链接通用** —— 客户端自己识别格式，不用分别发。
 
-## Go 单二进制架构（v2.1）
+## Go 单二进制架构与 Docker 部署（v2.2）
 
-NodePanel 已全面演进为 **纯 Go 静态单二进制架构**（`CGO_ENABLED=0`，已清理旧版 Python 遗留代码），将 Web 面板、CLI、最小权限 root helper、Apple Design 前端资源与纯 Go SQLite 全部打包为单个可执行文件：
+NodePanel 采用 **纯 Go 静态单二进制架构**（`CGO_ENABLED=0`），将 Web 面板、CLI、最小权限 root helper、Apple Design 前端资源与纯 Go SQLite 全部打包为单个可执行文件：
 
 - **零 Python / venv / pip 依赖**：`install-webui.sh` 直接下载并校验 `nodepanel-linux-{amd64|arm64}`，彻底告别 128MB/256MB 小内存 VPS 装机与更新 OOM
-- **常驻内存 ~15–25MB**：启动耗时毫秒级，完全兼容 v1.x 的 `panel.db` 数据库与现有订阅链接，老用户可无损平滑升级
-- **本地秒级预览**：编译后直接执行单条命令即可拉起含演示数据的本地交互式预览
+- **常驻内存 ~15–25MB**：启动耗时毫秒级，HTTPS 证书支持零中断热加载，完全兼容 v1.x/v2.x 的 `panel.db` 数据库与现有订阅链接
+- **Docker Compose 多架构支持**：提供 [Dockerfile](Dockerfile) 与 [docker-compose.yml](docker-compose.yml)，Actions 自动推送 `linux/amd64` 与 `linux/arm64` 镜像至 GHCR
 
 ```bash
-# 本地编译并启动演示预览（自动创建临时演示数据）
+# 方式一：本地编译并启动演示预览（自动创建临时演示数据）
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o nodepanel ./cmd/nodepanel
 ./nodepanel preview --addr 127.0.0.1:18443
 
-# 交叉编译 Linux x86_64 / ARM64 静态单文件
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags="-s -w" -o dist/nodepanel-linux-amd64 ./cmd/nodepanel
-CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/nodepanel-linux-arm64 ./cmd/nodepanel
+# 方式二：Docker Compose 一键启动
+docker compose up -d
 ```
 
 ## 常用命令
@@ -171,6 +170,7 @@ CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dis
 | `nodepanel update` | 从 GitHub Release 校验 SHA-256 并原地更新 |
 | `nodepanel backup` | 热备份全部用户和设置（WAL 安全快照） |
 | `nodepanel restore <file>` | 校验并从备份文件恢复数据库 |
+| `nodepanel uninstall` | 干净卸载服务与程序（默认保留数据，加 `--purge` 彻底清除） |
 
 完整列表见 [安装指南](INSTALL.md#常用命令)。
 

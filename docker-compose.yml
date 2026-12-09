@@ -1,0 +1,19 @@
+services:
+  nodepanel:
+    image: ghcr.io/enteral11/nodepanel:latest
+    # 如需本地源码构建，取消下方注释：
+    # build: .
+    container_name: nodepanel
+    restart: unless-stopped
+    network_mode: host
+    environment:
+      - TZ=Asia/Shanghai
+      - IVPN_DATA_DIR=/etc/nodepanel
+    volumes:
+      - nodepanel_data:/etc/nodepanel
+    # 默认 HTTP 监听 2083（适合前面挂 Caddy / Nginx / Cloudflare Tunnel）；
+    # 若直接提供 HTTPS，可挂载证书并改为 ["serve", "--addr", "0.0.0.0:2083"]
+    command: ["serve", "--http", "--addr", "0.0.0.0:2083"]
+
+volumes:
+  nodepanel_data:

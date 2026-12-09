@@ -19,6 +19,14 @@
     </div>
     <div class="add-user-limits">
       <div class="field">
+        <label for="add-note">备注（可选）</label>
+        <input id="add-note" name="note" maxlength="64" placeholder="例如：老妈 iPhone">
+      </div>
+      <div class="field">
+        <label for="add-reset-day">每月自动清零日（可选）</label>
+        <input id="add-reset-day" name="reset_day" type="number" min="0" max="28" placeholder="1–28（留空不清零）">
+      </div>
+      <div class="field">
         <label for="add-quota">流量上限（GB，可选）</label>
         <input id="add-quota" name="quota_gb" type="number" min="0" step="0.5" placeholder="留空表示不限流量">
       </div>
@@ -27,12 +35,25 @@
         <input id="add-expires" name="expires_at" type="date">
       </div>
     </div>
-    <small class="field-hint">英文、数字或下划线，最长 32 个字符。添加后会自动生成连接；达到流量上限或到期后自动暂停。</small>
+    <small class="field-hint">名称仅限英文、数字或下划线（最长 32 字符）。可设置流量上限、每月清零日与到期日期，超限或到期自动暂停。</small>
   </form>
 </section>
 
 <section class="card">
-  <header class="card-head"><h2>用户列表 <span class="count">{{len .Clients}}</span></h2></header>
+  <header class="card-head">
+    <h2>用户列表 <span class="count" id="user-visible-count">{{len .Clients}}</span></h2>
+  </header>
+  {{if .Clients}}
+  <div class="user-toolbar" data-user-filter-bar>
+    <input class="user-search-input" type="search" id="user-search" placeholder="搜索名称或备注…" aria-label="搜索用户">
+    <div class="segmented-filter" role="tablist" aria-label="按状态筛选用户">
+      <button type="button" class="seg-btn active" data-filter="all" role="tab" aria-selected="true">全部</button>
+      <button type="button" class="seg-btn" data-filter="online" role="tab" aria-selected="false">在线</button>
+      <button type="button" class="seg-btn" data-filter="paused" role="tab" aria-selected="false">已暂停</button>
+      <button type="button" class="seg-btn" data-filter="expiring" role="tab" aria-selected="false">即将到期</button>
+    </div>
+  </div>
+  {{end}}
   <div class="user-list">
   {{if .Clients}}
   <div class="user-list-head" aria-hidden="true">
@@ -42,9 +63,13 @@
   {{$openName := .OpenName}}
   {{$csrf := .CSRFToken}}
   {{range .Clients}}
-  <details class="user-card" id="user-{{.ID}}"{{if eq $openName .Name}} open{{end}}>
+  <details class="user-card" id="user-{{.ID}}"
+           data-user-name="{{.Name}}"
+           data-user-note="{{.Note}}"
+           data-user-state="{{if not .Enabled}}paused{{else if .Online}}online{{else}}active{{end}}"
+           data-user-expiring="{{if .ExpiringSoon}}1{{else}}0{{end}}"{{if eq $openName .Name}} open{{end}}>
     <summary class="user-header">
-      <span class="user-name">{{.Name}}</span>
+      <span class="user-name">{{.Name}}{{if .Note}}<span class="user-note-pill">{{.Note}}</span>{{end}}</span>
       <span>
         {{if not .Enabled}}<span class="badge muted">已暂停</span>
         {{else if .Online}}<span class="badge ok">在线</span>
@@ -57,22 +82,30 @@
 
     <div class="user-body">
       <section class="user-limits-box">
-        <h3>配额与有效期</h3>
+        <h3>配额、备注与周期</h3>
         {{if .QuotaLabel}}
         <div class="quota-bar-wrap">
           <div class="quota-meta-row">
-            <span>已用 {{if .Traffic}}{{.Traffic}}{{else}}0 B{{end}} / {{.QuotaLabel}}（{{.QuotaPct}}%）</span>
+            <span>已用 {{if .Traffic}}{{.Traffic}}{{else}}0 B{{end}} / {{.QuotaLabel}}（{{.QuotaPct}}%）{{if gt .ResetDay 0}} · 每月 {{.ResetDay}} 日清零{{end}}</span>
             <span>{{if .ExpiresAt}}到期：{{.ExpiresAt}}{{if .Expired}}（已过期）{{end}}{{else}}长期有效{{end}}</span>
           </div>
           <progress class="quota-meter {{.QuotaTone}}" value="{{.QuotaPct}}" max="100"></progress>
         </div>
         {{else if .ExpiresAt}}
-        <p class="kv-muted">不限流量 · 到期日：{{.ExpiresAt}}{{if .Expired}}（已过期）{{end}}</p>
+        <p class="kv-muted">不限流量{{if gt .ResetDay 0}} · 每月 {{.ResetDay}} 日清零{{end}} · 到期日：{{.ExpiresAt}}{{if .Expired}}（已过期）{{end}}</p>
         {{else}}
-        <p class="kv-muted">当前不限流量、长期有效。可随时设定上限，超额或到期将自动暂停。</p>
+        <p class="kv-muted">当前不限流量、长期有效{{if gt .ResetDay 0}}（每月 {{.ResetDay}} 日清零统计）{{end}}。可随时设定上限，超额或到期将自动暂停。</p>
         {{end}}
-        <form class="user-limits-form" method="post" action="/users/{{.Name}}/limits">
+        <form class="user-limits-form user-limits-grid" method="post" action="/users/{{.Name}}/limits">
           <input type="hidden" name="csrf_token" value="{{$csrf}}">
+          <div class="field">
+            <label for="note-{{.ID}}">备注</label>
+            <input id="note-{{.ID}}" name="note" maxlength="64" value="{{.Note}}" placeholder="例如：老妈 iPhone">
+          </div>
+          <div class="field">
+            <label for="reset-{{.ID}}">每月清零日</label>
+            <input id="reset-{{.ID}}" name="reset_day" type="number" min="0" max="28" value="{{if gt .ResetDay 0}}{{.ResetDay}}{{end}}" placeholder="1–28（0关闭）">
+          </div>
           <div class="field">
             <label for="quota-{{.ID}}">流量上限（GB）</label>
             <input id="quota-{{.ID}}" name="quota_gb" type="number" min="0" step="0.5" value="{{.QuotaGB}}" placeholder="留空或 0 不限">
@@ -81,7 +114,9 @@
             <label for="exp-{{.ID}}">到期日期</label>
             <input id="exp-{{.ID}}" name="expires_at" type="date" value="{{.ExpiresAt}}">
           </div>
-          <button class="button secondary" type="submit">保存限额</button>
+          <div class="limits-submit-row">
+            <button class="button secondary" type="submit">保存设置</button>
+          </div>
         </form>
       </section>
 
@@ -140,10 +175,17 @@
     </div>
 
     <footer class="user-actions">
-      <form method="post" action="/users/{{.Name}}/toggle">
-        <input type="hidden" name="csrf_token" value="{{$csrf}}">
-        <button class="button secondary compact" type="submit">{{if .Enabled}}暂停使用{{else}}恢复使用{{end}}</button>
-      </form>
+      <div class="user-actions-left">
+        <form method="post" action="/users/{{.Name}}/toggle">
+          <input type="hidden" name="csrf_token" value="{{$csrf}}">
+          <button class="button secondary compact" type="submit">{{if .Enabled}}暂停使用{{else}}恢复使用{{end}}</button>
+        </form>
+        <form method="post" action="/users/{{.Name}}/reset-traffic"
+              data-confirm="将 {{.Name}} 的已用流量清零？若因超额被暂停，清零后会自动恢复使用。">
+          <input type="hidden" name="csrf_token" value="{{$csrf}}">
+          <button class="button secondary compact" type="submit">清零流量</button>
+        </form>
+      </div>
       <details class="more-actions">
         <summary>更多操作</summary>
         <div class="more-actions-menu">
@@ -169,6 +211,7 @@
   {{else}}
   <p class="card-empty">暂无用户，在上方添加一个。</p>
   {{end}}
+  <p class="card-empty" id="user-filter-empty" hidden>没有符合当前筛选条件的用户。</p>
   </div>
 </section>
 {{end}}

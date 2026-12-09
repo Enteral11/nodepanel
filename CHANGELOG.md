@@ -1,5 +1,31 @@
 # 更新日志
 
+## v2.2.0 (2026-12-09)
+
+全面补齐高频运维体验、两步验证（2FA）、告警通知、Docker 多架构部署与零中断热加载 TLS 工程细节。
+
+### 新增
+
+- **按月自动重置流量 & 手动一键清零**：
+  - 用户支持配置「每月自动清零日（1–28）」与可选中文「备注」（如「老妈 iPhone」），到期日自动归零已用流量并在未过期的情况下自动恢复使用。
+  - 用户卡片新增「清零流量」按钮（`POST /users/{name}/reset-traffic`）。
+- **自定义节点名称前缀 & 自定义域名支持**：
+  - 设置页「高级设置」支持配置「节点名称前缀」（如 `🇯🇵 日本-1`），同步生效于 Base64 / Clash / sing-box 订阅与客户端配置标题。
+  - 服务器地址（面板与 `nodepanel set-host`）同时支持公网 IPv4 与自定义域名。
+- **用户即时搜索与 Apple 分段筛选**：用户列表新增即时搜索框（匹配名称或备注）及 Apple 风格分段胶囊筛选（全部 / 在线 / 已暂停 / 即将到期）。
+- **HTTPS 证书到期提醒 & 一键连通性自检**：首页「服务器」卡片展示证书剩余有效天数，并提供一键自检按钮（`POST /api/health-check`），实测当前 REALITY SNI 握手延迟（ms）、内核运行状态与出网策略连通性。
+- **首页轻量实时刷新**：新增只读 `GET /api/overview` 接口，前台可见时每 20 秒静默刷新在线人数与流量，切到后台自动暂停轮询。
+- **管理员 TOTP 两步验证（2FA）**：纯 Go 实现标准 RFC 6238 TOTP（零外部服务依赖），支持 Apple 密码 / Google Authenticator 扫码绑定、启用时生成 8 个一次性恢复码（SHA-256 哈希存储）以及独立的 Apple 风格两步验证登录页。
+- **全部设备下线**：设置页新增「全部设备下线」按钮（`POST /settings/logout-all`），一键递增 `session_epoch` 作废全部历史登录会话。
+- **Telegram Bot / 通用 Webhook 告警通知**：设置页支持配置 Telegram Bot 与 HTTP JSON Webhook，并支持保存即测试发送；在用户流量达 80% 预警、超限/到期自动暂停、连续登录失败（≥3 次）及证书 7 天内到期时自动推送告警。
+- **一键干净卸载**：新增 `nodepanel uninstall`（默认保留 `/etc/nodepanel` 数据，加 `--purge` 彻底清除）。
+- **Docker & Docker Compose 多架构支持**：新增 `Dockerfile` 与 `docker-compose.yml`，并在 GitHub Actions 中自动构建推送 `linux/amd64` + `linux/arm64` 镜像至 GHCR。
+
+### 改进
+
+- **HTTPS 证书零中断热加载**：`nodepanel serve` 改用 `tls.Config.GetCertificate` 按文件修改时间自动热加载续期后的证书，续期期间不断开现有管理与订阅连接。
+- **单测与在线演示同步升级**：新增月度重置/80% 预警、TOTP 2FA 全流程、节点前缀/自定义域名、实时 API/健康检查与全设备下线测试；刷新全部文档截图与 GitHub Pages 在线演示站至 v2.2.0。
+
 ## v2.1.0 (2026-12-08)
 
 全面迈入纯 Go 架构：补齐配额/到期管控、7 天流量趋势图、网页端热备份与审计日志、纯 Go 安装器与原生 CLI 更新命令，精简仓库移除旧 Python 遗留代码，启用 GitHub Actions 自动构建发布。
