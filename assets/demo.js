@@ -32,8 +32,8 @@
     hcBtn.addEventListener("click", () => {
       hcBox.textContent = "";
       const items = isEN
-        ? ["● Core running", "● SNI www.example-cdn.com reachable (38 ms)", "● Egress reachable", "● HTTPS cert valid for 84 days"]
-        : ["● 内核运行正常", "● 伪装域名 www.example-cdn.com 可达（38 ms）", "● 出网策略可达", "● HTTPS 证书剩余 84 天"];
+        ? ["● Core running", "● SNI www.example-cdn.com reachable (38 ms)", "● HTTPS cert valid for 84 days"]
+        : ["● 内核运行正常", "● 伪装域名 www.example-cdn.com 可达（38 ms）", "● HTTPS 证书剩余 84 天"];
       items.forEach((t) => {
         const s = document.createElement("span");
         s.className = "health-chip ok";
@@ -70,10 +70,6 @@
       }
       if (action.startsWith("/guide")) {
         window.location.href = "./howto.html";
-        return;
-      }
-      if (action === "/settings/export-uplink") {
-        window.location.href = "./uplink-export.html";
         return;
       }
       if (action === "/settings/update") {

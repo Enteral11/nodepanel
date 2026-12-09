@@ -1588,7 +1588,7 @@ input[readonly] {
 }
 
 /* ==========================================================================
-   Settings & Egress Pages (Linear Grouped Column)
+   Settings Page (Linear Grouped Column)
    ========================================================================== */
 
 .settings-layout,
@@ -1704,9 +1704,8 @@ input[readonly] {
   color: var(--ok);
 }
 
-/* Disclosure Block (Advanced Settings, Export JSON, Connection Methods) */
-details.advanced-block,
-details.export-json {
+/* Disclosure Block (Advanced Settings, Connection Methods) */
+details.advanced-block {
   margin: 18px 0;
   padding: 0 22px;
   background: var(--bg-surface);
@@ -1722,8 +1721,7 @@ details.export-json {
   padding: 0 18px;
 }
 
-details.advanced-block > summary,
-details.export-json > summary {
+details.advanced-block > summary {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1736,26 +1734,22 @@ details.export-json > summary {
   user-select: none;
 }
 
-details.advanced-block > summary::-webkit-details-marker,
-details.export-json > summary::-webkit-details-marker {
+details.advanced-block > summary::-webkit-details-marker {
   display: none;
 }
 
-details.advanced-block > summary::before,
-details.export-json > summary::before {
+details.advanced-block > summary::before {
   content: "▸";
   color: var(--accent-text);
   font-size: 14px;
   transition: transform var(--dur-fast) var(--ease-apple);
 }
 
-details.advanced-block[open] > summary,
-details.export-json[open] > summary {
+details.advanced-block[open] > summary {
   border-bottom: 1px solid var(--separator);
 }
 
-details.advanced-block[open] > summary::before,
-details.export-json[open] > summary::before {
+details.advanced-block[open] > summary::before {
   transform: rotate(90deg);
 }
 
@@ -1833,120 +1827,20 @@ details.export-json[open] > summary::before {
   font-size: 12.5px;
 }
 
-/* Egress / Relay Blocks */
-.egress-stack {
-  max-width: 100%;
-}
-
-.relay-block {
-  margin-bottom: 20px;
-  padding: 20px;
-  border-radius: var(--radius-panel);
-  border: 1px solid var(--separator);
-  background: var(--bg-subtle);
-}
-
-.relay-block-title {
-  margin: 0 0 6px;
-  color: var(--label-primary);
-  font-size: 16px;
-  font-weight: 650;
-}
-
-.relay-block > .kv-muted {
-  margin: 0 0 14px;
-}
-
-.relay-grid {
+/* Two-Column Settings Field Grid */
+.notify-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 14px;
   margin-top: 12px;
 }
 
-.relay-grid .compact-field {
+.notify-grid .compact-field {
   margin-bottom: 0;
 }
 
-.relay-grid .compact-field label {
+.notify-grid .compact-field label {
   font-size: 13.5px;
-}
-
-.egress-export-actions {
-  margin-top: 18px;
-}
-
-/* Export Uplink Parameters Page */
-.export-meta {
-  margin: 0 0 18px;
-}
-
-.export-table {
-  display: grid;
-  gap: 10px;
-  margin: 18px 0;
-}
-
-.export-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr);
-  gap: 12px;
-  align-items: center;
-}
-
-.export-label code {
-  font-size: 13px;
-  word-break: break-all;
-}
-
-.export-value input {
-  height: 42px;
-  font-family: var(--font-mono);
-  font-size: 13px;
-}
-
-.export-json {
-  box-shadow: none;
-  border-radius: var(--radius-panel);
-  padding: 0 16px;
-}
-
-.export-json pre {
-  overflow-x: auto;
-  margin: 14px 0 12px;
-  padding: 14px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--separator);
-  background: var(--bg-subtle);
-  color: var(--label-primary);
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-  line-height: 1.55;
-}
-
-.export-json .button {
-  margin-bottom: 16px;
-}
-
-.export-notes {
-  margin: 20px 0;
-  padding: 16px 18px;
-  border-radius: var(--radius-panel);
-  border: 1px solid var(--separator);
-  background: var(--bg-subtle);
-}
-
-.export-notes h2 {
-  margin: 0 0 8px;
-  font-size: 15px;
-}
-
-.export-notes ul {
-  margin: 0;
-  padding-left: 20px;
-  color: var(--label-secondary);
-  font-size: 13.5px;
-  line-height: 1.7;
 }
 
 /* ==========================================================================
@@ -2640,7 +2534,7 @@ body.modal-open {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  /* Apple iOS-style 4-Tab Translucent Bottom Tab Bar */
+  /* Apple iOS-style 3-Tab Translucent Bottom Tab Bar */
   .mobile-nav {
     position: fixed;
     right: 0;
@@ -2648,7 +2542,7 @@ body.modal-open {
     left: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 2px;
     padding: 6px 8px max(8px, env(safe-area-inset-bottom));
     background: var(--glass-bg-scrolled);
@@ -2814,8 +2708,7 @@ body.modal-open {
   }
 
   .rescue-row,
-  .export-row,
-  .relay-grid,
+  .notify-grid,
   .howto-qr-grid {
     grid-template-columns: 1fr;
     gap: 6px;

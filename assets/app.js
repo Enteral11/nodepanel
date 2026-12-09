@@ -137,26 +137,6 @@ document.querySelectorAll("[data-password-toggle]").forEach((button) => {
   });
 });
 
-/* 中转落地：只显示当前协议用得到的字段。
-   VLESS 和 Hysteria2 的字段互不通用，全显示会让人不知道该填哪几个。 */
-(function () {
-  const select = document.getElementById("uplink-type");
-  if (!select) return;
-  const fields = Array.from(document.querySelectorAll("[data-uplink-for]"));
-  if (!fields.length) return;
-
-  function apply() {
-    const kind = select.value;
-    fields.forEach((field) => {
-      // 没选协议（关闭）时全部收起，避免误填。
-      field.hidden = !kind || field.dataset.uplinkFor !== kind;
-    });
-  }
-
-  select.addEventListener("change", apply);
-  apply();
-})();
-
 document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((form) => {
   form.addEventListener("submit", (event) => {
     if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) {
@@ -374,11 +354,13 @@ document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((f
             ? (IS_EN ? "SNI " + data.sni_host + " reachable (" + data.sni_ms + " ms)" : "伪装域名 " + data.sni_host + " 可达（" + data.sni_ms + " ms）")
             : (IS_EN ? "SNI " + data.sni_host + " handshake failed" : "伪装域名 " + data.sni_host + " 握手失败"),
         },
-        {
+      ];
+      if (data.egress_active) {
+        items.push({
           ok: !!data.egress_ok,
           text: data.egress_ok ? (IS_EN ? "Egress reachable" : "出网策略可达") : (IS_EN ? "Upstream egress unreachable" : "上游代理/落地机不可达"),
-        },
-      ];
+        });
+      }
       if (data.cert_has_info) {
         items.push({
           ok: data.cert_days > 7,
