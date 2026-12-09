@@ -76,7 +76,7 @@ func loginCookieAndCSRF(t *testing.T, srv *Server) (*http.Cookie, string) {
 	return sessCookie, m[1]
 }
 
-func TestStealth404AndFullFlowAndEgressBugFix(t *testing.T) {
+func TestStealth404AndFullFlow(t *testing.T) {
 	srv, st := setupTestServer(t)
 
 	// 1. Unauthenticated protected paths return 404 (never 302 disclosing login URL)
@@ -104,28 +104,13 @@ func TestStealth404AndFullFlowAndEgressBugFix(t *testing.T) {
 		t.Fatal("alice was not created")
 	}
 
-	// 3. Egress POST bug fix verification: saves relay without overwriting public_host or triggering update!
-	egressForm := url.Values{
-		"csrf_token":   {csrf},
-		"relay_type":   {"socks5"},
-		"relay_server": {"proxy.example.com"},
-		"relay_port":   {"1080"},
-		"relay_udp":    {"0"},
-	}
-	reqEg := httptest.NewRequest("POST", "/egress", strings.NewReader(egressForm.Encode()))
-	reqEg.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	// 3. Removed /egress section returns 404 even when authenticated
+	reqEg := httptest.NewRequest("GET", "/egress", nil)
 	reqEg.AddCookie(cookie)
 	rrEg := httptest.NewRecorder()
 	srv.ServeHTTP(rrEg, reqEg)
-	if rrEg.Code != http.StatusFound || !strings.HasPrefix(rrEg.Header().Get("Location"), "/egress") {
-		t.Fatalf("POST /egress expected redirect to /egress, got %d %s", rrEg.Code, rrEg.Header().Get("Location"))
-	}
-	settings := st.AllSettings()
-	if settings["relay_type"] != "socks5" || settings["relay_server"] != "proxy.example.com" {
-		t.Fatalf("egress settings not persisted: %+v", settings)
-	}
-	if settings["public_host"] != "203.0.113.5" {
-		t.Fatalf("egress save clobbered public_host: %q", settings["public_host"])
+	if rrEg.Code != http.StatusNotFound {
+		t.Fatalf("authenticated GET /egress expected 404, got %d", rrEg.Code)
 	}
 
 	// 4. Subscriptions: Base64, sing-box JSON, Clash YAML, QR PNG

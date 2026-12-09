@@ -66,8 +66,8 @@ func NewRenderer(staticPath string) (*Renderer, error) {
 	}
 
 	layoutPages := []string{
-		"dashboard.html", "users.html", "egress.html", "settings.html",
-		"uplink-export.html", "update.html", "port-switch.html",
+		"dashboard.html", "users.html", "settings.html",
+		"update.html", "port-switch.html",
 	}
 	for _, name := range layoutPages {
 		src, err := readTpl(name)

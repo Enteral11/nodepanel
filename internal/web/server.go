@@ -339,11 +339,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleUsersAdd(w, r, sess)
 	case strings.HasPrefix(path, "/users/") && r.Method == http.MethodPost:
 		s.handleUserAction(w, r, sess)
-	case path == "/egress" && r.Method == http.MethodGet:
-		s.handleEgressGet(w, r, sess)
-	case path == "/egress" && r.Method == http.MethodPost:
-		// FIXED BUG: dedicated POST /egress endpoint instead of misrouted /settings/update!
-		s.handleEgressPost(w, r, sess)
 	case path == "/settings" && r.Method == http.MethodGet:
 		s.handleSettingsGet(w, r, sess)
 	case path == "/settings/account" && r.Method == http.MethodPost:
@@ -364,8 +359,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleSettingsServer(w, r, sess)
 	case path == "/settings/rescan-sni" && r.Method == http.MethodPost:
 		s.handleRescanSNI(w, r, sess)
-	case path == "/settings/export-uplink" && r.Method == http.MethodPost:
-		s.handleExportUplink(w, r, sess)
 	case path == "/settings/update" && r.Method == http.MethodPost:
 		s.handleStartUpdate(w, r, sess)
 	case path == "/settings/update-status" && r.Method == http.MethodGet:
@@ -986,6 +979,7 @@ func (s *Server) handleAPIHealthCheck(w http.ResponseWriter, r *http.Request, se
 
 	var sniOK bool
 	var sniMS int64
+	egressActive := sysops.RelayAvailable(settings) || sysops.UplinkAvailable(settings)
 	egressOK := true
 	running := true
 	if s.Preview {
@@ -1009,6 +1003,7 @@ func (s *Server) handleAPIHealthCheck(w http.ResponseWriter, r *http.Request, se
 		"sni_host":       sniHost,
 		"sni_ok":         sniOK,
 		"sni_ms":         sniMS,
+		"egress_active":  egressActive,
 		"egress_ok":      egressOK,
 		"cert_has_info":  certHasInfo,
 		"cert_days":      certDays,
@@ -1337,123 +1332,6 @@ func (s *Server) handleUserAction(w http.ResponseWriter, r *http.Request, sess *
 	default:
 		writeNotFound(w)
 	}
-}
-
-// --- Egress (FIXED: Dedicated GET/POST /egress) ---
-
-func (s *Server) handleEgressGet(w http.ResponseWriter, r *http.Request, sess *SessionData) {
-	settings := s.Store.AllSettings()
-	msg, errMsg := s.readNotices(r)
-	s.render(w, r, http.StatusOK, "egress.html", map[string]any{
-		"Active":       "egress",
-		"CSRFToken":    sess.CSRF,
-		"Msg":          msg,
-		"Error":        errMsg,
-		"Settings":     settings,
-		"RelayActive":  sysops.RelayAvailable(settings),
-		"UplinkActive": sysops.UplinkAvailable(settings),
-	})
-}
-
-func (s *Server) handleEgressPost(w http.ResponseWriter, r *http.Request, sess *SessionData) {
-	if !s.verifyCSRF(w, r, sess) {
-		return
-	}
-	_ = r.ParseForm()
-	boolFlag := func(v string) string {
-		if v == "1" || v == "on" || v == "true" {
-			return "1"
-		}
-		return "0"
-	}
-	relayVals := map[string]string{
-		"relay_type":     strings.ToLower(strings.TrimSpace(r.FormValue("relay_type"))),
-		"relay_server":   strings.TrimSpace(r.FormValue("relay_server")),
-		"relay_port":     strings.TrimSpace(r.FormValue("relay_port")),
-		"relay_username": strings.TrimSpace(r.FormValue("relay_username")),
-		"relay_password": r.FormValue("relay_password"),
-		"relay_udp":      boolFlag(r.FormValue("relay_udp")),
-	}
-	if relayVals["relay_type"] != "" {
-		if _, err := sysops.ParseRelaySettings(relayVals); err != nil {
-			s.redirectWithMessage(w, r, "/egress", "", "住宅代理设置有问题："+err.Error())
-			return
-		}
-	} else {
-		relayVals["relay_server"] = ""
-		relayVals["relay_port"] = ""
-		relayVals["relay_username"] = ""
-		relayVals["relay_password"] = ""
-	}
-
-	uplinkVals := map[string]string{
-		"uplink_type":          strings.ToLower(strings.TrimSpace(r.FormValue("uplink_type"))),
-		"uplink_server":        strings.TrimSpace(r.FormValue("uplink_server")),
-		"uplink_port":          strings.TrimSpace(r.FormValue("uplink_port")),
-		"uplink_uuid":          strings.TrimSpace(r.FormValue("uplink_uuid")),
-		"uplink_password":      r.FormValue("uplink_password"),
-		"uplink_sni":           strings.TrimSpace(r.FormValue("uplink_sni")),
-		"uplink_public_key":    strings.TrimSpace(r.FormValue("uplink_public_key")),
-		"uplink_short_id":      strings.TrimSpace(r.FormValue("uplink_short_id")),
-		"uplink_hy2_obfs":      strings.TrimSpace(r.FormValue("uplink_hy2_obfs")),
-		"uplink_allow_private": boolFlag(r.FormValue("uplink_allow_private")),
-	}
-	if uplinkVals["uplink_type"] != "" {
-		if _, err := sysops.ParseUplinkSettings(uplinkVals); err != nil {
-			s.redirectWithMessage(w, r, "/egress", "", "中转落地设置有问题："+err.Error())
-			return
-		}
-	} else {
-		for _, k := range []string{"uplink_server", "uplink_port", "uplink_uuid", "uplink_password",
-			"uplink_sni", "uplink_public_key", "uplink_short_id", "uplink_hy2_obfs"} {
-			uplinkVals[k] = ""
-		}
-	}
-
-	before := s.Store.AllSettings()
-	updates := map[string]string{}
-	for k, v := range relayVals {
-		updates[k] = v
-	}
-	for k, v := range uplinkVals {
-		updates[k] = v
-	}
-	if relayVals["relay_type"] != "" {
-		if s.Preview || singbox.RelayUsable(relayVals) {
-			updates["relay_ok"] = "1"
-		} else {
-			updates["relay_ok"] = "0"
-		}
-	} else {
-		updates["relay_ok"] = "1"
-	}
-	if uplinkVals["uplink_type"] != "" {
-		if s.Preview || singbox.UplinkUsable(uplinkVals) {
-			updates["uplink_ok"] = "1"
-		} else {
-			updates["uplink_ok"] = "0"
-		}
-	} else {
-		updates["uplink_ok"] = "1"
-	}
-
-	if err := s.Store.SetSettings(updates); err != nil {
-		s.redirectWithMessage(w, r, "/egress", "", "保存失败："+err.Error())
-		return
-	}
-	if err := s.applyConfig(); err != nil {
-		rollback := map[string]string{}
-		for k := range updates {
-			rollback[k] = before[k]
-		}
-		_ = s.Store.SetSettings(rollback)
-		_ = s.applyConfig()
-		s.Store.LogAction("change egress", "egress", "error", err.Error())
-		s.redirectWithMessage(w, r, "/egress", "", "出网配置没有生效，已恢复原来的配置。")
-		return
-	}
-	s.Store.LogAction("change egress", "egress", "ok", "")
-	s.redirectWithMessage(w, r, "/egress", "出网策略已保存并生效，用户的订阅链接无需改动。", "")
 }
 
 // --- Settings ---
@@ -1896,89 +1774,6 @@ func (s *Server) handleRescanSNI(w http.ResponseWriter, r *http.Request, sess *S
 		return
 	}
 	s.redirectWithMessage(w, r, target, fmt.Sprintf("伪装域名已更换为 %s。", picked), "")
-}
-
-func (s *Server) handleExportUplink(w http.ResponseWriter, r *http.Request, sess *SessionData) {
-	if !s.verifyCSRF(w, r, sess) {
-		return
-	}
-	_ = r.ParseForm()
-	key := strings.TrimSpace(r.FormValue("key"))
-	if key != "vless-reality" && key != "hysteria2" {
-		s.redirectWithMessage(w, r, "/egress", "", "中转落地只支持日常连接（VLESS+REALITY）和弱网连接（Hysteria2）。")
-		return
-	}
-	name := strings.TrimSpace(r.FormValue("client_name"))
-	if name == "" {
-		name = "entry"
-	}
-	if !store.ClientNameRe.MatchString(name) {
-		s.redirectWithMessage(w, r, "/egress", "", "用于中转的用户名只能用英文、数字和下划线。")
-		return
-	}
-	client, _ := s.Store.GetClient(name)
-	if client == nil {
-		ok, err := s.Store.AddClient(name)
-		if err != nil || !ok {
-			s.redirectWithMessage(w, r, "/egress", "", "创建中转用户失败。")
-			return
-		}
-		if err := s.applyConfig(); err != nil {
-			_ = s.Store.DeleteClient(name)
-			s.redirectWithMessage(w, r, "/egress", "", "创建中转用户失败，请先在首页点一次「检查并修复」。")
-			return
-		}
-		client, _ = s.Store.GetClient(name)
-	}
-	if !client.Enabled {
-		s.redirectWithMessage(w, r, "/egress", "", fmt.Sprintf("用户 %s 已暂停，请先恢复再导出。", name))
-		return
-	}
-	settings := s.Store.AllSettings()
-	proto := singbox.ByKey[key]
-	type kvEntry struct{ Key, Value string }
-	values := map[string]string{
-		"uplink_type":   key,
-		"uplink_server": settings["public_host"],
-		"uplink_port":   strconv.Itoa(singbox.PublicProtocolPort(proto, settings)),
-	}
-	var order []string
-	if key == "vless-reality" {
-		sni := settings["reality_sni"]
-		if sni == "" {
-			sni = singbox.FallbackSNI
-		}
-		values["uplink_uuid"] = client.UUID
-		values["uplink_sni"] = sni
-		values["uplink_public_key"] = settings["reality_public_key"]
-		values["uplink_short_id"] = settings["reality_short_id"]
-		order = []string{"uplink_type", "uplink_server", "uplink_port", "uplink_uuid", "uplink_sni", "uplink_public_key", "uplink_short_id"}
-	} else {
-		values["uplink_password"] = client.Password
-		values["uplink_hy2_obfs"] = settings["hy2_obfs"]
-		order = []string{"uplink_type", "uplink_server", "uplink_port", "uplink_password", "uplink_hy2_obfs"}
-	}
-	if values["uplink_server"] == "" {
-		s.redirectWithMessage(w, r, "/egress", "", "本机还没有配置服务器地址，请先在「设置 → 高级设置」中填写。")
-		return
-	}
-	entries := make([]kvEntry, 0, len(order))
-	for _, k := range order {
-		entries = append(entries, kvEntry{Key: k, Value: values[k]})
-	}
-	notes := []string{
-		"把下面的参数原样填到入口机的「中转/落地 → 中转落地」里，保存即可生效。",
-		fmt.Sprintf("入口机在本机上的身份是用户 %s：在「用户」页暂停或重置它，入口机会立刻断开。", name),
-	}
-	s.render(w, r, http.StatusOK, "uplink-export.html", map[string]any{
-		"Active":     "egress",
-		"CSRFToken":  sess.CSRF,
-		"ClientName": name,
-		"TechName":   proto.TechName,
-		"Entries":    entries,
-		"Values":     values,
-		"Notes":      notes,
-	})
 }
 
 func (s *Server) handleStartUpdate(w http.ResponseWriter, r *http.Request, sess *SessionData) {

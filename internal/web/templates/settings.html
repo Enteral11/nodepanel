@@ -120,7 +120,7 @@
     <header class="card-head"><h2>通知告警（Telegram / Webhook）</h2></header>
     <form class="card-body settings-form" method="post" action="/settings/notify">
       <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <div class="relay-grid">
+      <div class="notify-grid">
         <div class="field compact-field">
           <label for="tg-bot-token">Telegram Bot Token</label>
           <input id="tg-bot-token" name="tg_bot_token" value="{{index .Settings "tg_bot_token"}}" placeholder="留空表示不启用 Telegram" autocomplete="off">

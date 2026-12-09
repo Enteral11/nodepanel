@@ -774,7 +774,7 @@ func cmdUplink(args []string) error {
 		fmt.Println("已关闭中转落地，恢复直连。")
 		return nil
 	}
-	return errors.New("请使用面板「中转/落地」页配置中转落地，或运行 nodepanel uplink --off 关闭")
+	return errors.New("仅支持运行 nodepanel uplink --off 关闭中转落地配置")
 }
 
 func cmdNat(args []string) error {

@@ -13,7 +13,7 @@
 ![系统](https://img.shields.io/badge/系统-Debian%2012%2B%20%7C%20Ubuntu%2022.04%2B-orange)
 ![架构](https://img.shields.io/badge/架构-x86__64%20%7C%20ARM64-green)
 
-[**在线演示**](https://enteral11.github.io/nodepanel/) · [快速开始](#快速开始) · [安装指南](INSTALL.md) · [常见问题](INSTALL.md#常见问题) · [扩展功能](#扩展功能)
+[**在线演示**](https://enteral11.github.io/nodepanel/) · [快速开始](#快速开始) · [安装指南](INSTALL.md) · [常见问题](INSTALL.md#常见问题)
 
 </div>
 
@@ -176,37 +176,6 @@ docker compose logs -f nodepanel
 | `nodepanel uninstall` | 干净卸载服务与程序（默认保留数据，加 `--purge` 彻底清除） |
 
 完整列表见 [安装指南](INSTALL.md#常用命令)。
-
-## 扩展功能
-
-<details>
-<summary><b>住宅代理落地</b> —— 让网站看到的 IP 是住宅代理</summary>
-
-出网流量交给上游 SOCKS5 / HTTP 代理，**用户的连接方式和订阅链接都不变**。
-
-面板「设置 → 高级设置 → 住宅代理落地」，或命令行：
-
-```bash
-nodepanel relay socks5 proxy.example.com 1080 --username U --password P
-nodepanel relay --off      # 关闭，恢复直连
-```
-</details>
-
-<details>
-<summary><b>中转落地</b> —— 本机作为入口机，把流量推给另一台落地机</summary>
-
-适合「入口机线路好但会被封，落地机干净」的场景。两台都装本面板：
-
-1. **落地机**上点「我是落地机，导出接入参数」，拿到参数
-2. **入口机**上填进「中转落地」
-
-```bash
-nodepanel uplink vless-reality <落地机IP> 443 --uuid U --sni S --public-key K --short-id I
-nodepanel uplink --off
-```
-
-两个功能可**叠加**：`用户 → 入口机 → 落地机 → 住宅代理 → 目标`
-</details>
 
 ## 安全设计
 

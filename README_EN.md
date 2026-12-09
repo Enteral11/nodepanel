@@ -87,7 +87,7 @@ Pre-built multi-arch (`linux/amd64`, `linux/arm64`) images are published automat
 - **VLESS + REALITY + Vision** (primary, resilient to DPI)
 - **Hysteria2** (QUIC-based for high packet-loss networks)
 - **AnyTLS** & **TUIC** (optional fallback / low-latency)
-- **Stackable Relay & Residential Proxy Egress**: `Client → Entry → Landing → Residential Proxy → Target` (user links never change)
+- **Smart Universal Subscription**: One link auto-detects Karing, sing-box, Clash Verge, and v2rayN/NG
 - Custom **node name prefix** & **custom domain** support
 
 </td>
