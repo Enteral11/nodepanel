@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>概览</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="./assets/app.css?v=20261209a">
+  <link rel="stylesheet" href="./assets/app.css?v=20261209b">
   
 </head>
 <body>
@@ -26,10 +26,13 @@
       <a href="./egress.html" class="">中转/落地</a>
       <a href="./settings.html" class="">设置</a>
     </nav>
-    <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
-      <button class="logout-link" type="submit">退出</button>
-    </form>
+    <div class="header-actions">
+      <a class="lang-switch" href="./en/index.html" title="Switch to English">EN</a>
+      <form class="logout-form" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+        <button class="logout-link" type="submit">退出</button>
+      </form>
+    </div>
   </header>
 
   <main class="page-shell">
@@ -55,7 +58,7 @@
       <h2 id="guide-title">添加一个用户</h2>
       <p>给要使用 VPN 的人或设备起个名字，系统会为他生成专属连接。</p>
       <form method="post" action="/users/add" data-wait-form>
-        <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+        <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
         <input type="hidden" name="next" value="guide">
         <div class="input-action">
           <input name="name" maxlength="32" pattern="[A-Za-z0-9_]+" required autocomplete="off"
@@ -101,7 +104,7 @@
     <button class="button secondary compact" type="button" data-guide-open>新手引导</button>
     
     <form method="post" action="/repair" data-wait-form title="重建配置并重启服务，不影响用户和已发出的链接">
-      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+      <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
       <button class="button secondary compact" type="submit" data-wait-text="正在检查…">检查并修复</button>
     </form>
     
@@ -225,7 +228,7 @@
           <span class="cell-sub">上限 50.0 GB · 每月 1 日清零</span>
           <span class="cell-sub">至 2027-03-09</span>
         </td>
-        <td class="hide-sm" data-live-seen>1 分钟前</td>
+        <td class="hide-sm" data-live-seen>刚刚</td>
         <td class="cell-action">
           <a href="./users.html?open=myphone#user-1">分享</a>
         </td>
@@ -245,7 +248,7 @@
           <span class="cell-sub">上限 20.0 GB · 每月 15 日清零</span>
           <span class="cell-sub">至 2026-12-14</span>
         </td>
-        <td class="hide-sm" data-live-seen>1 分钟前</td>
+        <td class="hide-sm" data-live-seen>刚刚</td>
         <td class="cell-action">
           <a href="./users.html?open=ipad_mom#user-2">分享</a>
         </td>
@@ -265,7 +268,7 @@
           
           
         </td>
-        <td class="hide-sm" data-live-seen>1 分钟前</td>
+        <td class="hide-sm" data-live-seen>刚刚</td>
         <td class="cell-action">
           <a href="./users.html?open=macbook_dad#user-3">分享</a>
         </td>
@@ -279,7 +282,7 @@
 <section class="card">
   <header class="card-head">
     <h2>服务器</h2>
-    <button class="button secondary compact" type="button" data-health-check data-demo-health="1" data-csrf="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">连通性自检</button>
+    <button class="button secondary compact" type="button" data-health-check data-demo-health="1" data-csrf="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">连通性自检</button>
   </header>
   <div class="health-strip" id="health-result" hidden role="status"></div>
   <dl class="kv">
@@ -344,7 +347,7 @@
     </a>
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
-  <script src="./assets/app.js?v=20261209a"></script>
+  <script src="./assets/app.js?v=20261209b"></script>
   <script src="./assets/demo.js" defer></script>
 </body>
 </html>

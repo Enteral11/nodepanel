@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>用户</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="./assets/app.css?v=20261209a">
+  <link rel="stylesheet" href="./assets/app.css?v=20261209b">
   
 </head>
 <body>
@@ -26,10 +26,13 @@
       <a href="./egress.html" class="">中转/落地</a>
       <a href="./settings.html" class="">设置</a>
     </nav>
-    <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
-      <button class="logout-link" type="submit">退出</button>
-    </form>
+    <div class="header-actions">
+      <a class="lang-switch" href="./en/users.html" title="Switch to English">EN</a>
+      <form class="logout-form" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+        <button class="logout-link" type="submit">退出</button>
+      </form>
+    </div>
   </header>
 
   <main class="page-shell">
@@ -44,7 +47,7 @@
 <section class="card" id="add-user">
   <header class="card-head"><h2>添加用户</h2></header>
   <form class="card-body" method="post" action="/users/add" data-wait-form>
-    <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+    <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
     <label for="name">名称</label>
     <div class="input-action">
       <input id="name" name="name" maxlength="32" pattern="[A-Za-z0-9_]+"
@@ -109,7 +112,7 @@
         
       </span>
       <span class="user-meta">19.6 GB</span>
-      <span class="user-meta hide-sm">1 分钟前</span>
+      <span class="user-meta hide-sm">刚刚</span>
       <span class="user-chevron" aria-hidden="true">›</span>
     </summary>
 
@@ -126,7 +129,7 @@
         </div>
         
         <form class="user-limits-form user-limits-grid" method="post" action="/users/myphone/limits">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <div class="field">
             <label for="note-1">备注</label>
             <input id="note-1" name="note" maxlength="64" value="我的 iPhone" placeholder="例如：老妈 iPhone">
@@ -156,12 +159,12 @@
         <dl class="kv">
           <dt>教程链接</dt>
           <dd class="share-line">
-            <input id="guide-url-1" value="https://panel.example.com:2083/guide/23c8d62fe09291834113d7ecf72fd7a4" readonly aria-label="myphone 的教程链接">
+            <input id="guide-url-1" value="https://panel.example.com:2083/guide/232f925f342e2b3b513eb6c603d37c4b" readonly aria-label="myphone 的教程链接">
             <button class="icon-button" type="button" data-copy-target="guide-url-1" title="复制教程链接" aria-label="复制教程链接">复制</button>
           </dd>
           <dt>访问码</dt>
           <dd class="share-line">
-            <input id="guide-code-1" value="TDNY67CO54FQ4" readonly aria-label="myphone 的教程访问码">
+            <input id="guide-code-1" value="LPC7SFNUPGFTM" readonly aria-label="myphone 的教程访问码">
             <button class="icon-button" type="button" data-copy-target="guide-code-1" title="复制访问码" aria-label="复制访问码">复制</button>
           </dd>
         </dl>
@@ -174,7 +177,7 @@
           <h3>订阅链接</h3>
           <p class="kv-muted">已经会用客户端的人，直接在客户端「添加订阅」里粘贴或扫码即可，手机电脑共用。</p>
           <div class="share-line">
-            <input id="sub-1" value="https://panel.example.com:2083/sub/14072ee00780489fbbdecd6950e01a8c" readonly aria-label="myphone 的订阅链接">
+            <input id="sub-1" value="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a" readonly aria-label="myphone 的订阅链接">
             <button class="icon-button" type="button" data-copy-target="sub-1" title="复制链接" aria-label="复制链接">复制</button>
           </div>
           <p class="kv-muted sub-note">
@@ -187,7 +190,7 @@
               <div class="clash-copy">
                 <p class="kv-muted">在 Clash Verge 里选「订阅 → 新建」，把下面地址粘进去；或者直接用 Clash Verge 的<strong>扫码</strong>功能扫左边这张码。</p>
                 <div class="share-line">
-                  <input id="clash-sub-1" value="https://panel.example.com:2083/sub/14072ee00780489fbbdecd6950e01a8c?target=clash" readonly aria-label="myphone 的 Clash 订阅链接">
+                  <input id="clash-sub-1" value="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a?target=clash" readonly aria-label="myphone 的 Clash 订阅链接">
                   <button class="icon-button" type="button" data-copy-target="clash-sub-1" title="复制链接" aria-label="复制链接">复制</button>
                 </div>
                 <p class="kv-muted">这条是<strong>强制 Clash 格式</strong>的地址：不管客户端是什么，都会返回 Clash 配置。普通那条则按客户端自动判断 —— 如果 Clash Verge 没认出格式，就用这条。</p>
@@ -206,7 +209,7 @@
     
     <article class="connection-method" data-protocol="vless-reality">
       
-      <img class="sub-qr" src="https://panel.example.com:2083/sub/14072ee00780489fbbdecd6950e01a8c/qr.png?p=vless-reality"
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a/qr.png?p=vless-reality"
            alt="日常连接原始连接二维码" width="128" height="128" loading="lazy">
       
       <div class="connection-method-content">
@@ -217,7 +220,7 @@
         
         
         <div class="share-line">
-          <input id="node-1-vless-reality" value="vless://bc41bb55-137e-46bd-bc4a-4fc94f9fe758@panel.example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;fp=chrome&amp;pbk=DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&amp;security=reality&amp;sid=a1b2c3d4&amp;sni=www.example-cdn.com&amp;spx=%2F30ab1d6c70f69ca&amp;type=tcp#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E6%97%A5%E5%B8%B8%E8%BF%9E%E6%8E%A5-myphone" readonly
+          <input id="node-1-vless-reality" value="vless://7334d8c3-02d1-413e-ac8a-c441ec5b4f69@panel.example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;fp=chrome&amp;pbk=DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&amp;security=reality&amp;sid=a1b2c3d4&amp;sni=www.example-cdn.com&amp;spx=%2Fea8d22a31e4e70e&amp;type=tcp#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E6%97%A5%E5%B8%B8%E8%BF%9E%E6%8E%A5-myphone" readonly
                  aria-label="日常连接原始连接链接">
           <button class="icon-button" type="button" data-copy-target="node-1-vless-reality"
                   aria-label="复制日常连接原始连接">复制</button>
@@ -228,7 +231,7 @@
     
     <article class="connection-method" data-protocol="hysteria2">
       
-      <img class="sub-qr" src="https://panel.example.com:2083/sub/14072ee00780489fbbdecd6950e01a8c/qr.png?p=hysteria2"
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a/qr.png?p=hysteria2"
            alt="弱网连接原始连接二维码" width="128" height="128" loading="lazy">
       
       <div class="connection-method-content">
@@ -240,7 +243,7 @@
         
         
         <div class="share-line">
-          <input id="node-1-hysteria2" value="hysteria2://uk-LFQXMnKKTPTu55kLZUQ@panel.example.com:443?insecure=1&amp;sni=panel.example.com#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E5%BC%B1%E7%BD%91%E8%BF%9E%E6%8E%A5-myphone" readonly
+          <input id="node-1-hysteria2" value="hysteria2://u-JehEb-GxJ8OlBLLbMDsg@panel.example.com:443?insecure=1&amp;sni=panel.example.com#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E5%BC%B1%E7%BD%91%E8%BF%9E%E6%8E%A5-myphone" readonly
                  aria-label="弱网连接原始连接链接">
           <button class="icon-button" type="button" data-copy-target="node-1-hysteria2"
                   aria-label="复制弱网连接原始连接">复制</button>
@@ -258,12 +261,12 @@
     <footer class="user-actions">
       <div class="user-actions-left">
         <form method="post" action="/users/myphone/toggle">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <button class="button secondary compact" type="submit">暂停使用</button>
         </form>
         <form method="post" action="/users/myphone/reset-traffic"
               data-confirm="将 myphone 的已用流量清零？若因超额被暂停，清零后会自动恢复使用。">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <button class="button secondary compact" type="submit">清零流量</button>
         </form>
       </div>
@@ -272,17 +275,17 @@
         <div class="more-actions-menu">
           <form method="post" action="/users/myphone/rotate"
                 data-confirm="重置后，myphone 手上的旧订阅和连接会立刻失效，需要重新发给他。确定吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="button secondary compact" type="submit">重置订阅链接</button>
           </form>
           <form method="post" action="/users/myphone/rotate-guide"
                 data-confirm="更换后，旧教程链接和访问码会失效；订阅和 VPN 连接不受影响。确定吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="button secondary compact" type="submit">更换教程链接和访问码</button>
           </form>
           <form method="post" action="/users/myphone/delete"
                 data-confirm="删除后 myphone 立刻无法使用，且不能恢复。确定删除吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="text-danger" type="submit">删除用户</button>
           </form>
         </div>
@@ -302,7 +305,7 @@
         
       </span>
       <span class="user-meta">5.3 GB</span>
-      <span class="user-meta hide-sm">1 分钟前</span>
+      <span class="user-meta hide-sm">刚刚</span>
       <span class="user-chevron" aria-hidden="true">›</span>
     </summary>
 
@@ -319,7 +322,7 @@
         </div>
         
         <form class="user-limits-form user-limits-grid" method="post" action="/users/ipad_mom/limits">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <div class="field">
             <label for="note-2">备注</label>
             <input id="note-2" name="note" maxlength="64" value="老妈 iPad" placeholder="例如：老妈 iPhone">
@@ -349,12 +352,12 @@
         <dl class="kv">
           <dt>教程链接</dt>
           <dd class="share-line">
-            <input id="guide-url-2" value="https://panel.example.com:2083/guide/873bfa81ecc12e11a22e9791b3f85082" readonly aria-label="ipad_mom 的教程链接">
+            <input id="guide-url-2" value="https://panel.example.com:2083/guide/75fad95e76bd300b4137672c7e3c1bc7" readonly aria-label="ipad_mom 的教程链接">
             <button class="icon-button" type="button" data-copy-target="guide-url-2" title="复制教程链接" aria-label="复制教程链接">复制</button>
           </dd>
           <dt>访问码</dt>
           <dd class="share-line">
-            <input id="guide-code-2" value="F6HQR6ZUTKFHA" readonly aria-label="ipad_mom 的教程访问码">
+            <input id="guide-code-2" value="E3SHGTU4YURJ2" readonly aria-label="ipad_mom 的教程访问码">
             <button class="icon-button" type="button" data-copy-target="guide-code-2" title="复制访问码" aria-label="复制访问码">复制</button>
           </dd>
         </dl>
@@ -367,7 +370,7 @@
           <h3>订阅链接</h3>
           <p class="kv-muted">已经会用客户端的人，直接在客户端「添加订阅」里粘贴或扫码即可，手机电脑共用。</p>
           <div class="share-line">
-            <input id="sub-2" value="https://panel.example.com:2083/sub/22a801f28a7099b57b39406fd8d33463" readonly aria-label="ipad_mom 的订阅链接">
+            <input id="sub-2" value="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce" readonly aria-label="ipad_mom 的订阅链接">
             <button class="icon-button" type="button" data-copy-target="sub-2" title="复制链接" aria-label="复制链接">复制</button>
           </div>
           <p class="kv-muted sub-note">
@@ -380,7 +383,7 @@
               <div class="clash-copy">
                 <p class="kv-muted">在 Clash Verge 里选「订阅 → 新建」，把下面地址粘进去；或者直接用 Clash Verge 的<strong>扫码</strong>功能扫左边这张码。</p>
                 <div class="share-line">
-                  <input id="clash-sub-2" value="https://panel.example.com:2083/sub/22a801f28a7099b57b39406fd8d33463?target=clash" readonly aria-label="ipad_mom 的 Clash 订阅链接">
+                  <input id="clash-sub-2" value="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce?target=clash" readonly aria-label="ipad_mom 的 Clash 订阅链接">
                   <button class="icon-button" type="button" data-copy-target="clash-sub-2" title="复制链接" aria-label="复制链接">复制</button>
                 </div>
                 <p class="kv-muted">这条是<strong>强制 Clash 格式</strong>的地址：不管客户端是什么，都会返回 Clash 配置。普通那条则按客户端自动判断 —— 如果 Clash Verge 没认出格式，就用这条。</p>
@@ -399,7 +402,7 @@
     
     <article class="connection-method" data-protocol="vless-reality">
       
-      <img class="sub-qr" src="https://panel.example.com:2083/sub/22a801f28a7099b57b39406fd8d33463/qr.png?p=vless-reality"
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce/qr.png?p=vless-reality"
            alt="日常连接原始连接二维码" width="128" height="128" loading="lazy">
       
       <div class="connection-method-content">
@@ -410,7 +413,7 @@
         
         
         <div class="share-line">
-          <input id="node-2-vless-reality" value="vless://f2dc2d77-9b64-47b0-a7a1-121ce45f034c@panel.example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;fp=chrome&amp;pbk=DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&amp;security=reality&amp;sid=a1b2c3d4&amp;sni=www.example-cdn.com&amp;spx=%2Fc1532649e3ed23a&amp;type=tcp#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E6%97%A5%E5%B8%B8%E8%BF%9E%E6%8E%A5-ipad_mom" readonly
+          <input id="node-2-vless-reality" value="vless://27c083f0-b817-484a-a340-694c9b08fd2f@panel.example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;fp=chrome&amp;pbk=DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&amp;security=reality&amp;sid=a1b2c3d4&amp;sni=www.example-cdn.com&amp;spx=%2F770739c04b13a04&amp;type=tcp#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E6%97%A5%E5%B8%B8%E8%BF%9E%E6%8E%A5-ipad_mom" readonly
                  aria-label="日常连接原始连接链接">
           <button class="icon-button" type="button" data-copy-target="node-2-vless-reality"
                   aria-label="复制日常连接原始连接">复制</button>
@@ -421,7 +424,7 @@
     
     <article class="connection-method" data-protocol="hysteria2">
       
-      <img class="sub-qr" src="https://panel.example.com:2083/sub/22a801f28a7099b57b39406fd8d33463/qr.png?p=hysteria2"
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce/qr.png?p=hysteria2"
            alt="弱网连接原始连接二维码" width="128" height="128" loading="lazy">
       
       <div class="connection-method-content">
@@ -433,7 +436,7 @@
         
         
         <div class="share-line">
-          <input id="node-2-hysteria2" value="hysteria2://YpFPySYUNToI6t0xTt3u0Q@panel.example.com:443?insecure=1&amp;sni=panel.example.com#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E5%BC%B1%E7%BD%91%E8%BF%9E%E6%8E%A5-ipad_mom" readonly
+          <input id="node-2-hysteria2" value="hysteria2://Fa1N-BwXktEg2MZabElrEg@panel.example.com:443?insecure=1&amp;sni=panel.example.com#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E5%BC%B1%E7%BD%91%E8%BF%9E%E6%8E%A5-ipad_mom" readonly
                  aria-label="弱网连接原始连接链接">
           <button class="icon-button" type="button" data-copy-target="node-2-hysteria2"
                   aria-label="复制弱网连接原始连接">复制</button>
@@ -451,12 +454,12 @@
     <footer class="user-actions">
       <div class="user-actions-left">
         <form method="post" action="/users/ipad_mom/toggle">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <button class="button secondary compact" type="submit">暂停使用</button>
         </form>
         <form method="post" action="/users/ipad_mom/reset-traffic"
               data-confirm="将 ipad_mom 的已用流量清零？若因超额被暂停，清零后会自动恢复使用。">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <button class="button secondary compact" type="submit">清零流量</button>
         </form>
       </div>
@@ -465,17 +468,17 @@
         <div class="more-actions-menu">
           <form method="post" action="/users/ipad_mom/rotate"
                 data-confirm="重置后，ipad_mom 手上的旧订阅和连接会立刻失效，需要重新发给他。确定吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="button secondary compact" type="submit">重置订阅链接</button>
           </form>
           <form method="post" action="/users/ipad_mom/rotate-guide"
                 data-confirm="更换后，旧教程链接和访问码会失效；订阅和 VPN 连接不受影响。确定吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="button secondary compact" type="submit">更换教程链接和访问码</button>
           </form>
           <form method="post" action="/users/ipad_mom/delete"
                 data-confirm="删除后 ipad_mom 立刻无法使用，且不能恢复。确定删除吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="text-danger" type="submit">删除用户</button>
           </form>
         </div>
@@ -495,7 +498,7 @@
         
       </span>
       <span class="user-meta">1.5 GB</span>
-      <span class="user-meta hide-sm">1 分钟前</span>
+      <span class="user-meta hide-sm">刚刚</span>
       <span class="user-chevron" aria-hidden="true">›</span>
     </summary>
 
@@ -506,7 +509,7 @@
         <p class="kv-muted">当前不限流量、长期有效。可随时设定上限，超额或到期将自动暂停。</p>
         
         <form class="user-limits-form user-limits-grid" method="post" action="/users/macbook_dad/limits">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <div class="field">
             <label for="note-3">备注</label>
             <input id="note-3" name="note" maxlength="64" value="老爸 MacBook" placeholder="例如：老妈 iPhone">
@@ -537,12 +540,12 @@
     <footer class="user-actions">
       <div class="user-actions-left">
         <form method="post" action="/users/macbook_dad/toggle">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <button class="button secondary compact" type="submit">恢复使用</button>
         </form>
         <form method="post" action="/users/macbook_dad/reset-traffic"
               data-confirm="将 macbook_dad 的已用流量清零？若因超额被暂停，清零后会自动恢复使用。">
-          <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
           <button class="button secondary compact" type="submit">清零流量</button>
         </form>
       </div>
@@ -551,17 +554,17 @@
         <div class="more-actions-menu">
           <form method="post" action="/users/macbook_dad/rotate"
                 data-confirm="重置后，macbook_dad 手上的旧订阅和连接会立刻失效，需要重新发给他。确定吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="button secondary compact" type="submit">重置订阅链接</button>
           </form>
           <form method="post" action="/users/macbook_dad/rotate-guide"
                 data-confirm="更换后，旧教程链接和访问码会失效；订阅和 VPN 连接不受影响。确定吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="button secondary compact" type="submit">更换教程链接和访问码</button>
           </form>
           <form method="post" action="/users/macbook_dad/delete"
                 data-confirm="删除后 macbook_dad 立刻无法使用，且不能恢复。确定删除吗？">
-            <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
             <button class="text-danger" type="submit">删除用户</button>
           </form>
         </div>
@@ -610,7 +613,7 @@
     </a>
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
-  <script src="./assets/app.js?v=20261209a"></script>
+  <script src="./assets/app.js?v=20261209b"></script>
   <script src="./assets/demo.js" defer></script>
 </body>
 </html>

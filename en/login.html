@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Sign In</title>
+  <link rel="stylesheet" href="../assets/app.css?v=20261209b">
+</head>
+<body class="login-page">
+  <main class="login-shell">
+    <form class="login-form" method="post" action="/login">
+      <div class="login-lang-row">
+        <a class="lang-switch" href="../login.html">中文</a>
+      </div>
+      <h1>Sign In</h1>
+      
+      
+
+      <div class="field">
+        <label for="login-username">Username</label>
+        <input id="login-username" name="username" value="admin" autocomplete="username" required autofocus>
+      </div>
+
+      <div class="field">
+        <label for="login-password">Password</label>
+        <div class="password-input">
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+          <button type="button" data-password-toggle="login-password">Show</button>
+        </div>
+      </div>
+
+      <button class="button primary wide" type="submit">Sign In</button>
+      <p class="login-hint">Forgot password? SSH into your server and run nodepanel reset-password.</p>
+    </form>
+  </main>
+  <script src="../assets/app.js?v=20261209b"></script>
+  <script src="../assets/demo.js" defer></script>
+</body>
+</html>

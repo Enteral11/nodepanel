@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>中转接入参数</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="./assets/app.css?v=20261209a">
+  <link rel="stylesheet" href="./assets/app.css?v=20261209b">
   
 </head>
 <body>
@@ -26,10 +26,13 @@
       <a href="./egress.html" class="active" aria-current="page">中转/落地</a>
       <a href="./settings.html" class="">设置</a>
     </nav>
-    <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="CFR0tltRktPqJE0IXF5zotxwEeQ7tdDPUngUbEjoWfU">
-      <button class="logout-link" type="submit">退出</button>
-    </form>
+    <div class="header-actions">
+      <a class="lang-switch" href="./en/uplink-export.html" title="Switch to English">EN</a>
+      <form class="logout-form" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+        <button class="logout-link" type="submit">退出</button>
+      </form>
+    </div>
   </header>
 
   <main class="page-shell">
@@ -71,7 +74,7 @@
       <div class="export-row">
         <div class="export-label"><code>uplink_uuid</code></div>
         <div class="export-value">
-          <input type="text" value="108f7682-dccf-4854-8303-4cd4357fb7c3" readonly data-select-on-click aria-label="uplink_uuid">
+          <input type="text" value="8c969882-dc70-4238-8b23-f857c2d8fe7e" readonly data-select-on-click aria-label="uplink_uuid">
         </div>
       </div>
       
@@ -107,7 +110,7 @@
   &#34;uplink_short_id&#34;: &#34;a1b2c3d4&#34;,
   &#34;uplink_sni&#34;: &#34;www.example-cdn.com&#34;,
   &#34;uplink_type&#34;: &#34;vless-reality&#34;,
-  &#34;uplink_uuid&#34;: &#34;108f7682-dccf-4854-8303-4cd4357fb7c3&#34;
+  &#34;uplink_uuid&#34;: &#34;8c969882-dc70-4238-8b23-f857c2d8fe7e&#34;
 }</pre>
       <button class="button secondary compact" type="button" data-copy-target="export-json-text">复制 JSON</button>
     </details>
@@ -164,7 +167,7 @@
     </a>
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
-  <script src="./assets/app.js?v=20261209a"></script>
+  <script src="./assets/app.js?v=20261209b"></script>
   <script src="./assets/demo.js" defer></script>
 </body>
 </html>

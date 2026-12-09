@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>Users</title>
+  <meta name="robots" content="noindex, nofollow">
+  <link rel="stylesheet" href="../assets/app.css?v=20261209b">
+  
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="./index.html" aria-label="NodePanel 首页">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="10" cy="10" r="7.25"/>
+          <path d="M2.75 10h14.5M10 2.75a10.5 10.5 0 0 1 0 14.5M10 2.75a10.5 10.5 0 0 0 0 14.5"/>
+        </svg>
+      </span>
+      <span>NodePanel</span>
+    </a>
+    <nav class="main-nav" aria-label="Main Navigation">
+      <a href="./index.html" class="">Overview</a>
+      <a href="./users.html" class="active" aria-current="page">Users</a>
+      <a href="./egress.html" class="">Egress</a>
+      <a href="./settings.html" class="">Settings</a>
+    </nav>
+    <div class="header-actions">
+      <a class="lang-switch" href="../users.html" title="切换为中文">中文</a>
+      <form class="logout-form" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+        <button class="logout-link" type="submit">Sign Out</button>
+      </form>
+    </div>
+  </header>
+
+  <main class="page-shell">
+    
+
+
+
+<div class="page-head">
+  <h1>Users</h1>
+</div>
+
+<section class="card" id="add-user">
+  <header class="card-head"><h2>Add User</h2></header>
+  <form class="card-body" method="post" action="/users/add" data-wait-form>
+    <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+    <label for="name">Name</label>
+    <div class="input-action">
+      <input id="name" name="name" maxlength="32" pattern="[A-Za-z0-9_]+"
+             placeholder="e.g. alice or iphone" required autocomplete="off">
+      <button class="button primary" type="submit" data-wait-text="Adding…">Add</button>
+    </div>
+    <div class="add-user-limits">
+      <div class="field">
+        <label for="add-note">Note (optional)</label>
+        <input id="add-note" name="note" maxlength="64" placeholder="e.g. Mom's iPhone">
+      </div>
+      <div class="field">
+        <label for="add-reset-day">Monthly Reset Day (optional)</label>
+        <input id="add-reset-day" name="reset_day" type="number" min="0" max="28" placeholder="1–28 (blank = off)">
+      </div>
+      <div class="field">
+        <label for="add-quota">Traffic Quota (GB, optional)</label>
+        <input id="add-quota" name="quota_gb" type="number" min="0" step="0.5" placeholder="Blank for unlimited">
+      </div>
+      <div class="field">
+        <label for="add-expires">Expiration Date (optional)</label>
+        <input id="add-expires" name="expires_at" type="date">
+      </div>
+    </div>
+    <small class="field-hint">Use letters, digits, or underscores (max 32 chars). Users exceeding quota or expiry are paused automatically.</small>
+  </form>
+</section>
+
+<section class="card">
+  <header class="card-head">
+    <h2>Users <span class="count" id="user-visible-count">4</span></h2>
+  </header>
+  
+  <div class="user-toolbar" data-user-filter-bar>
+    <input class="user-search-input" type="search" id="user-search" placeholder="Search name or note…" aria-label="搜索用户">
+    <div class="segmented-filter" role="tablist" aria-label="按状态筛选用户">
+      <button type="button" class="seg-btn active" data-filter="all" role="tab" aria-selected="true">All</button>
+      <button type="button" class="seg-btn" data-filter="online" role="tab" aria-selected="false">Online</button>
+      <button type="button" class="seg-btn" data-filter="paused" role="tab" aria-selected="false">Paused</button>
+      <button type="button" class="seg-btn" data-filter="expiring" role="tab" aria-selected="false">Expiring</button>
+    </div>
+  </div>
+  
+  <div class="user-list">
+  
+  <div class="user-list-head" aria-hidden="true">
+    <span>Name</span><span>Status</span><span>Traffic</span><span class="hide-sm">Last Seen</span><span></span>
+  </div>
+  
+  
+  
+  
+  <details class="user-card" id="user-1"
+           data-user-name="myphone"
+           data-user-note="我的 iPhone"
+           data-user-state="online"
+           data-user-expiring="0" open>
+    <summary class="user-header">
+      <span class="user-name">myphone<span class="user-note-pill">我的 iPhone</span></span>
+      <span>
+        <span class="badge ok">Online</span>
+        
+      </span>
+      <span class="user-meta">19.6 GB</span>
+      <span class="user-meta hide-sm">Just now</span>
+      <span class="user-chevron" aria-hidden="true">›</span>
+    </summary>
+
+    <div class="user-body">
+      <section class="user-limits-box">
+        <h3>Quota, Note & Cycle</h3>
+        
+        <div class="quota-bar-wrap">
+          <div class="quota-meta-row">
+            <span>Used 19.6 GB / 50.0 GB（39%） · Resets Day 1</span>
+            <span>Expires: 2027-03-09</span>
+          </div>
+          <progress class="quota-meter " value="39" max="100"></progress>
+        </div>
+        
+        <form class="user-limits-form user-limits-grid" method="post" action="/users/myphone/limits">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <div class="field">
+            <label for="note-1">Note</label>
+            <input id="note-1" name="note" maxlength="64" value="我的 iPhone" placeholder="e.g. Mom's iPhone">
+          </div>
+          <div class="field">
+            <label for="reset-1">Monthly Reset Day</label>
+            <input id="reset-1" name="reset_day" type="number" min="0" max="28" value="1" placeholder="1–28 (0 = off)">
+          </div>
+          <div class="field">
+            <label for="quota-1">Quota (GB)</label>
+            <input id="quota-1" name="quota_gb" type="number" min="0" step="0.5" value="50" placeholder="Blank or 0 = unlimited">
+          </div>
+          <div class="field">
+            <label for="exp-1">Expiration Date</label>
+            <input id="exp-1" name="expires_at" type="date" value="2027-03-09">
+          </div>
+          <div class="limits-submit-row">
+            <button class="button secondary" type="submit">Save Limits</button>
+          </div>
+        </form>
+      </section>
+
+      
+      <section class="share-steps">
+        <h3>Share Setup Guide</h3>
+        <p class="kv-muted">Send the guide link and access code separately. The recipient follows step-by-step instructions for their device.</p>
+        <dl class="kv">
+          <dt>Guide Link</dt>
+          <dd class="share-line">
+            <input id="guide-url-1" value="https://panel.example.com:2083/guide/232f925f342e2b3b513eb6c603d37c4b" readonly aria-label="myphone 的Guide Link">
+            <button class="icon-button" type="button" data-copy-target="guide-url-1" title="复制Guide Link" aria-label="复制Guide Link">Copy</button>
+          </dd>
+          <dt>Access Code</dt>
+          <dd class="share-line">
+            <input id="guide-code-1" value="LPC7SFNUPGFTM" readonly aria-label="myphone 的教程Access Code">
+            <button class="icon-button" type="button" data-copy-target="guide-code-1" title="复制Access Code" aria-label="复制Access Code">Copy</button>
+          </dd>
+        </dl>
+        <a class="preview-link" href="./howto.html" target="_blank" rel="noopener noreferrer">Preview Guide ↗</a>
+      </section>
+
+      <section class="sub-card">
+        <img class="sub-qr" src="../assets/qr-1.png" alt="myphone 的订阅二维码" loading="lazy">
+        <div class="sub-copy">
+          <h3>Subscription URL</h3>
+          <p class="kv-muted">Paste or scan in any supported client. Works across mobile and desktop.</p>
+          <div class="share-line">
+            <input id="sub-1" value="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a" readonly aria-label="myphone 的Subscription URL">
+            <button class="icon-button" type="button" data-copy-target="sub-1" title="复制链接" aria-label="复制链接">Copy</button>
+          </div>
+          <p class="kv-muted sub-note">
+            Auto-detects client format: Karing, sing-box, v2rayN, and Clash Verge all work with this single link.
+          </p>
+          <details class="sub-alt">
+            <summary>Using Clash / Clash Verge?</summary>
+            <div class="clash-block">
+              <img class="sub-qr" src="../assets/qr-2.png" alt="myphone 的 Clash 订阅二维码" loading="lazy">
+              <div class="clash-copy">
+                <p class="kv-muted">在 Clash Verge 里选「订阅 → 新建」，把下面地址粘进去；或者直接用 Clash Verge 的<strong>扫码</strong>功能扫左边这张码。</p>
+                <div class="share-line">
+                  <input id="clash-sub-1" value="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a?target=clash" readonly aria-label="myphone 的 Clash Subscription URL">
+                  <button class="icon-button" type="button" data-copy-target="clash-sub-1" title="复制链接" aria-label="复制链接">Copy</button>
+                </div>
+                <p class="kv-muted">这条是<strong>强制 Clash 格式</strong>的地址：不管客户端是什么，都会返回 Clash 配置。普通那条则按客户端自动判断 —— 如果 Clash Verge 没认出格式，就用这条。</p>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <details class="advanced-block connection-methods">
+  <summary>Advanced: Individual Protocol URIs</summary>
+  <p class="connection-methods-hint">订阅已经包含下面所有连接。只有客户端不支持订阅、或者想单独测试某一种时才用这里。</p>
+  <div class="connection-method-grid">
+    
+    
+    
+    <article class="connection-method" data-protocol="vless-reality">
+      
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a/qr.png?p=vless-reality"
+           alt="Primary原始连接二维码" width="128" height="128" loading="lazy">
+      
+      <div class="connection-method-content">
+        <h3>Primary</h3>
+        <span class="connection-method-tech">VLESS &#43; REALITY &#43; Vision</span>
+        
+        <p>平时优先使用。扫码或复制链接，导入这一条连接。</p>
+        
+        
+        <div class="share-line">
+          <input id="node-1-vless-reality" value="vless://7334d8c3-02d1-413e-ac8a-c441ec5b4f69@panel.example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;fp=chrome&amp;pbk=DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&amp;security=reality&amp;sid=a1b2c3d4&amp;sni=www.example-cdn.com&amp;spx=%2Fea8d22a31e4e70e&amp;type=tcp#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E6%97%A5%E5%B8%B8%E8%BF%9E%E6%8E%A5-myphone" readonly
+                 aria-label="Primary原始连接链接">
+          <button class="icon-button" type="button" data-copy-target="node-1-vless-reality"
+                  aria-label="复制Primary原始连接">Copy</button>
+        </div>
+        
+      </div>
+    </article>
+    
+    <article class="connection-method" data-protocol="hysteria2">
+      
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/1027e821b05adbff208ba7305b36d56a/qr.png?p=hysteria2"
+           alt="Lossy Network原始连接二维码" width="128" height="128" loading="lazy">
+      
+      <div class="connection-method-content">
+        <h3>Lossy Network</h3>
+        <span class="connection-method-tech">Hysteria2</span>
+        
+        <p>网络丢包、信号不稳时试这个。扫码或复制链接，导入这一条连接。</p>
+        <p class="connection-method-note">需使用支持证书指纹校验的客户端。</p>
+        
+        
+        <div class="share-line">
+          <input id="node-1-hysteria2" value="hysteria2://u-JehEb-GxJ8OlBLLbMDsg@panel.example.com:443?insecure=1&amp;sni=panel.example.com#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E5%BC%B1%E7%BD%91%E8%BF%9E%E6%8E%A5-myphone" readonly
+                 aria-label="Lossy Network原始连接链接">
+          <button class="icon-button" type="button" data-copy-target="node-1-hysteria2"
+                  aria-label="复制Lossy Network原始连接">Copy</button>
+        </div>
+        
+      </div>
+    </article>
+    
+  </div>
+</details>
+
+      
+    </div>
+
+    <footer class="user-actions">
+      <div class="user-actions-left">
+        <form method="post" action="/users/myphone/toggle">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Pause</button>
+        </form>
+        <form method="post" action="/users/myphone/reset-traffic"
+              data-confirm="将 myphone 的已用流量清零？若因超额被暂停，清零后会自动Resume。">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Reset Traffic</button>
+        </form>
+      </div>
+      <details class="more-actions">
+        <summary>More</summary>
+        <div class="more-actions-menu">
+          <form method="post" action="/users/myphone/rotate"
+                data-confirm="重置后，myphone 手上的旧订阅和连接会立刻失效，需要重新发给他。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Subscription</button>
+          </form>
+          <form method="post" action="/users/myphone/rotate-guide"
+                data-confirm="更换后，旧Guide Link和Access Code会失效；订阅和 VPN 连接不受影响。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Guide Code</button>
+          </form>
+          <form method="post" action="/users/myphone/delete"
+                data-confirm="删除后 myphone 立刻无法使用，且不能恢复。确定删除吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="text-danger" type="submit">Delete User</button>
+          </form>
+        </div>
+      </details>
+    </footer>
+  </details>
+  
+  <details class="user-card" id="user-2"
+           data-user-name="ipad_mom"
+           data-user-note="老妈 iPad"
+           data-user-state="online"
+           data-user-expiring="1">
+    <summary class="user-header">
+      <span class="user-name">ipad_mom<span class="user-note-pill">老妈 iPad</span></span>
+      <span>
+        <span class="badge ok">Online</span>
+        
+      </span>
+      <span class="user-meta">5.3 GB</span>
+      <span class="user-meta hide-sm">Just now</span>
+      <span class="user-chevron" aria-hidden="true">›</span>
+    </summary>
+
+    <div class="user-body">
+      <section class="user-limits-box">
+        <h3>Quota, Note & Cycle</h3>
+        
+        <div class="quota-bar-wrap">
+          <div class="quota-meta-row">
+            <span>Used 5.3 GB / 20.0 GB（27%） · Resets Day 15</span>
+            <span>Expires: 2026-12-14</span>
+          </div>
+          <progress class="quota-meter " value="27" max="100"></progress>
+        </div>
+        
+        <form class="user-limits-form user-limits-grid" method="post" action="/users/ipad_mom/limits">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <div class="field">
+            <label for="note-2">Note</label>
+            <input id="note-2" name="note" maxlength="64" value="老妈 iPad" placeholder="e.g. Mom's iPhone">
+          </div>
+          <div class="field">
+            <label for="reset-2">Monthly Reset Day</label>
+            <input id="reset-2" name="reset_day" type="number" min="0" max="28" value="15" placeholder="1–28 (0 = off)">
+          </div>
+          <div class="field">
+            <label for="quota-2">Quota (GB)</label>
+            <input id="quota-2" name="quota_gb" type="number" min="0" step="0.5" value="20" placeholder="Blank or 0 = unlimited">
+          </div>
+          <div class="field">
+            <label for="exp-2">Expiration Date</label>
+            <input id="exp-2" name="expires_at" type="date" value="2026-12-14">
+          </div>
+          <div class="limits-submit-row">
+            <button class="button secondary" type="submit">Save Limits</button>
+          </div>
+        </form>
+      </section>
+
+      
+      <section class="share-steps">
+        <h3>Share Setup Guide</h3>
+        <p class="kv-muted">Send the guide link and access code separately. The recipient follows step-by-step instructions for their device.</p>
+        <dl class="kv">
+          <dt>Guide Link</dt>
+          <dd class="share-line">
+            <input id="guide-url-2" value="https://panel.example.com:2083/guide/75fad95e76bd300b4137672c7e3c1bc7" readonly aria-label="ipad_mom 的Guide Link">
+            <button class="icon-button" type="button" data-copy-target="guide-url-2" title="复制Guide Link" aria-label="复制Guide Link">Copy</button>
+          </dd>
+          <dt>Access Code</dt>
+          <dd class="share-line">
+            <input id="guide-code-2" value="E3SHGTU4YURJ2" readonly aria-label="ipad_mom 的教程Access Code">
+            <button class="icon-button" type="button" data-copy-target="guide-code-2" title="复制Access Code" aria-label="复制Access Code">Copy</button>
+          </dd>
+        </dl>
+        <a class="preview-link" href="./howto.html" target="_blank" rel="noopener noreferrer">Preview Guide ↗</a>
+      </section>
+
+      <section class="sub-card">
+        <img class="sub-qr" src="../assets/qr-3.png" alt="ipad_mom 的订阅二维码" loading="lazy">
+        <div class="sub-copy">
+          <h3>Subscription URL</h3>
+          <p class="kv-muted">Paste or scan in any supported client. Works across mobile and desktop.</p>
+          <div class="share-line">
+            <input id="sub-2" value="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce" readonly aria-label="ipad_mom 的Subscription URL">
+            <button class="icon-button" type="button" data-copy-target="sub-2" title="复制链接" aria-label="复制链接">Copy</button>
+          </div>
+          <p class="kv-muted sub-note">
+            Auto-detects client format: Karing, sing-box, v2rayN, and Clash Verge all work with this single link.
+          </p>
+          <details class="sub-alt">
+            <summary>Using Clash / Clash Verge?</summary>
+            <div class="clash-block">
+              <img class="sub-qr" src="../assets/qr-4.png" alt="ipad_mom 的 Clash 订阅二维码" loading="lazy">
+              <div class="clash-copy">
+                <p class="kv-muted">在 Clash Verge 里选「订阅 → 新建」，把下面地址粘进去；或者直接用 Clash Verge 的<strong>扫码</strong>功能扫左边这张码。</p>
+                <div class="share-line">
+                  <input id="clash-sub-2" value="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce?target=clash" readonly aria-label="ipad_mom 的 Clash Subscription URL">
+                  <button class="icon-button" type="button" data-copy-target="clash-sub-2" title="复制链接" aria-label="复制链接">Copy</button>
+                </div>
+                <p class="kv-muted">这条是<strong>强制 Clash 格式</strong>的地址：不管客户端是什么，都会返回 Clash 配置。普通那条则按客户端自动判断 —— 如果 Clash Verge 没认出格式，就用这条。</p>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <details class="advanced-block connection-methods">
+  <summary>Advanced: Individual Protocol URIs</summary>
+  <p class="connection-methods-hint">订阅已经包含下面所有连接。只有客户端不支持订阅、或者想单独测试某一种时才用这里。</p>
+  <div class="connection-method-grid">
+    
+    
+    
+    <article class="connection-method" data-protocol="vless-reality">
+      
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce/qr.png?p=vless-reality"
+           alt="Primary原始连接二维码" width="128" height="128" loading="lazy">
+      
+      <div class="connection-method-content">
+        <h3>Primary</h3>
+        <span class="connection-method-tech">VLESS &#43; REALITY &#43; Vision</span>
+        
+        <p>平时优先使用。扫码或复制链接，导入这一条连接。</p>
+        
+        
+        <div class="share-line">
+          <input id="node-2-vless-reality" value="vless://27c083f0-b817-484a-a340-694c9b08fd2f@panel.example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;fp=chrome&amp;pbk=DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&amp;security=reality&amp;sid=a1b2c3d4&amp;sni=www.example-cdn.com&amp;spx=%2F770739c04b13a04&amp;type=tcp#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E6%97%A5%E5%B8%B8%E8%BF%9E%E6%8E%A5-ipad_mom" readonly
+                 aria-label="Primary原始连接链接">
+          <button class="icon-button" type="button" data-copy-target="node-2-vless-reality"
+                  aria-label="复制Primary原始连接">Copy</button>
+        </div>
+        
+      </div>
+    </article>
+    
+    <article class="connection-method" data-protocol="hysteria2">
+      
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/33609287a1b94268e4d2ab265a7fe1ce/qr.png?p=hysteria2"
+           alt="Lossy Network原始连接二维码" width="128" height="128" loading="lazy">
+      
+      <div class="connection-method-content">
+        <h3>Lossy Network</h3>
+        <span class="connection-method-tech">Hysteria2</span>
+        
+        <p>网络丢包、信号不稳时试这个。扫码或复制链接，导入这一条连接。</p>
+        <p class="connection-method-note">需使用支持证书指纹校验的客户端。</p>
+        
+        
+        <div class="share-line">
+          <input id="node-2-hysteria2" value="hysteria2://Fa1N-BwXktEg2MZabElrEg@panel.example.com:443?insecure=1&amp;sni=panel.example.com#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E5%BC%B1%E7%BD%91%E8%BF%9E%E6%8E%A5-ipad_mom" readonly
+                 aria-label="Lossy Network原始连接链接">
+          <button class="icon-button" type="button" data-copy-target="node-2-hysteria2"
+                  aria-label="复制Lossy Network原始连接">Copy</button>
+        </div>
+        
+      </div>
+    </article>
+    
+  </div>
+</details>
+
+      
+    </div>
+
+    <footer class="user-actions">
+      <div class="user-actions-left">
+        <form method="post" action="/users/ipad_mom/toggle">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Pause</button>
+        </form>
+        <form method="post" action="/users/ipad_mom/reset-traffic"
+              data-confirm="将 ipad_mom 的已用流量清零？若因超额被暂停，清零后会自动Resume。">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Reset Traffic</button>
+        </form>
+      </div>
+      <details class="more-actions">
+        <summary>More</summary>
+        <div class="more-actions-menu">
+          <form method="post" action="/users/ipad_mom/rotate"
+                data-confirm="重置后，ipad_mom 手上的旧订阅和连接会立刻失效，需要重新发给他。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Subscription</button>
+          </form>
+          <form method="post" action="/users/ipad_mom/rotate-guide"
+                data-confirm="更换后，旧Guide Link和Access Code会失效；订阅和 VPN 连接不受影响。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Guide Code</button>
+          </form>
+          <form method="post" action="/users/ipad_mom/delete"
+                data-confirm="删除后 ipad_mom 立刻无法使用，且不能恢复。确定删除吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="text-danger" type="submit">Delete User</button>
+          </form>
+        </div>
+      </details>
+    </footer>
+  </details>
+  
+  <details class="user-card" id="user-3"
+           data-user-name="macbook_dad"
+           data-user-note="老爸 MacBook"
+           data-user-state="paused"
+           data-user-expiring="0">
+    <summary class="user-header">
+      <span class="user-name">macbook_dad<span class="user-note-pill">老爸 MacBook</span></span>
+      <span>
+        <span class="badge muted">Paused</span>
+        
+      </span>
+      <span class="user-meta">1.5 GB</span>
+      <span class="user-meta hide-sm">Just now</span>
+      <span class="user-chevron" aria-hidden="true">›</span>
+    </summary>
+
+    <div class="user-body">
+      <section class="user-limits-box">
+        <h3>Quota, Note & Cycle</h3>
+        
+        <p class="kv-muted">Unlimited traffic and no expiration. Set a quota or expiry anytime to auto-pause when reached.</p>
+        
+        <form class="user-limits-form user-limits-grid" method="post" action="/users/macbook_dad/limits">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <div class="field">
+            <label for="note-3">Note</label>
+            <input id="note-3" name="note" maxlength="64" value="老爸 MacBook" placeholder="e.g. Mom's iPhone">
+          </div>
+          <div class="field">
+            <label for="reset-3">Monthly Reset Day</label>
+            <input id="reset-3" name="reset_day" type="number" min="0" max="28" value="" placeholder="1–28 (0 = off)">
+          </div>
+          <div class="field">
+            <label for="quota-3">Quota (GB)</label>
+            <input id="quota-3" name="quota_gb" type="number" min="0" step="0.5" value="" placeholder="Blank or 0 = unlimited">
+          </div>
+          <div class="field">
+            <label for="exp-3">Expiration Date</label>
+            <input id="exp-3" name="expires_at" type="date" value="">
+          </div>
+          <div class="limits-submit-row">
+            <button class="button secondary" type="submit">Save Limits</button>
+          </div>
+        </form>
+      </section>
+
+      
+      <p class="kv-muted">Paused. Resuming immediately restores existing links.</p>
+      
+    </div>
+
+    <footer class="user-actions">
+      <div class="user-actions-left">
+        <form method="post" action="/users/macbook_dad/toggle">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Resume</button>
+        </form>
+        <form method="post" action="/users/macbook_dad/reset-traffic"
+              data-confirm="将 macbook_dad 的已用流量清零？若因超额被暂停，清零后会自动Resume。">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Reset Traffic</button>
+        </form>
+      </div>
+      <details class="more-actions">
+        <summary>More</summary>
+        <div class="more-actions-menu">
+          <form method="post" action="/users/macbook_dad/rotate"
+                data-confirm="重置后，macbook_dad 手上的旧订阅和连接会立刻失效，需要重新发给他。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Subscription</button>
+          </form>
+          <form method="post" action="/users/macbook_dad/rotate-guide"
+                data-confirm="更换后，旧Guide Link和Access Code会失效；订阅和 VPN 连接不受影响。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Guide Code</button>
+          </form>
+          <form method="post" action="/users/macbook_dad/delete"
+                data-confirm="删除后 macbook_dad 立刻无法使用，且不能恢复。确定删除吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="text-danger" type="submit">Delete User</button>
+          </form>
+        </div>
+      </details>
+    </footer>
+  </details>
+  
+  <details class="user-card" id="user-4"
+           data-user-name="entry"
+           data-user-note=""
+           data-user-state="active"
+           data-user-expiring="0">
+    <summary class="user-header">
+      <span class="user-name">entry</span>
+      <span>
+        <span class="badge">Active</span>
+      </span>
+      <span class="user-meta">—</span>
+      <span class="user-meta hide-sm">—</span>
+      <span class="user-chevron" aria-hidden="true">›</span>
+    </summary>
+
+    <div class="user-body">
+      <section class="user-limits-box">
+        <h3>Quota, Note & Cycle</h3>
+        
+        <p class="kv-muted">Unlimited traffic and no expiration. Set a quota or expiry anytime to auto-pause when reached.</p>
+        
+        <form class="user-limits-form user-limits-grid" method="post" action="/users/entry/limits">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <div class="field">
+            <label for="note-4">Note</label>
+            <input id="note-4" name="note" maxlength="64" value="" placeholder="e.g. Mom's iPhone">
+          </div>
+          <div class="field">
+            <label for="reset-4">Monthly Reset Day</label>
+            <input id="reset-4" name="reset_day" type="number" min="0" max="28" value="" placeholder="1–28 (0 = off)">
+          </div>
+          <div class="field">
+            <label for="quota-4">Quota (GB)</label>
+            <input id="quota-4" name="quota_gb" type="number" min="0" step="0.5" value="" placeholder="Blank or 0 = unlimited">
+          </div>
+          <div class="field">
+            <label for="exp-4">Expiration Date</label>
+            <input id="exp-4" name="expires_at" type="date" value="">
+          </div>
+          <div class="limits-submit-row">
+            <button class="button secondary" type="submit">Save Limits</button>
+          </div>
+        </form>
+      </section>
+
+      
+      <section class="share-steps">
+        <h3>Share Setup Guide</h3>
+        <p class="kv-muted">Send the guide link and access code separately. The recipient follows step-by-step instructions for their device.</p>
+        <dl class="kv">
+          <dt>Guide Link</dt>
+          <dd class="share-line">
+            <input id="guide-url-4" value="https://panel.example.com:2083/guide/0c00f87817cee683fb6ab73462a2588e" readonly aria-label="entry 的Guide Link">
+            <button class="icon-button" type="button" data-copy-target="guide-url-4" title="复制Guide Link" aria-label="复制Guide Link">Copy</button>
+          </dd>
+          <dt>Access Code</dt>
+          <dd class="share-line">
+            <input id="guide-code-4" value="HUJHHI52XPUDW" readonly aria-label="entry 的教程Access Code">
+            <button class="icon-button" type="button" data-copy-target="guide-code-4" title="复制Access Code" aria-label="复制Access Code">Copy</button>
+          </dd>
+        </dl>
+        <a class="preview-link" href="./howto.html" target="_blank" rel="noopener noreferrer">Preview Guide ↗</a>
+      </section>
+
+      <section class="sub-card">
+        <img class="sub-qr" src="/sub/03d629ca51d577acedab0df5ce393a10/qr.png" alt="entry 的订阅二维码" loading="lazy">
+        <div class="sub-copy">
+          <h3>Subscription URL</h3>
+          <p class="kv-muted">Paste or scan in any supported client. Works across mobile and desktop.</p>
+          <div class="share-line">
+            <input id="sub-4" value="https://panel.example.com:2083/sub/03d629ca51d577acedab0df5ce393a10" readonly aria-label="entry 的Subscription URL">
+            <button class="icon-button" type="button" data-copy-target="sub-4" title="复制链接" aria-label="复制链接">Copy</button>
+          </div>
+          <p class="kv-muted sub-note">
+            Auto-detects client format: Karing, sing-box, v2rayN, and Clash Verge all work with this single link.
+          </p>
+          <details class="sub-alt">
+            <summary>Using Clash / Clash Verge?</summary>
+            <div class="clash-block">
+              <img class="sub-qr" src="/sub/03d629ca51d577acedab0df5ce393a10/qr.png?p=clash" alt="entry 的 Clash 订阅二维码" loading="lazy">
+              <div class="clash-copy">
+                <p class="kv-muted">在 Clash Verge 里选「订阅 → 新建」，把下面地址粘进去；或者直接用 Clash Verge 的<strong>扫码</strong>功能扫左边这张码。</p>
+                <div class="share-line">
+                  <input id="clash-sub-4" value="https://panel.example.com:2083/sub/03d629ca51d577acedab0df5ce393a10?target=clash" readonly aria-label="entry 的 Clash Subscription URL">
+                  <button class="icon-button" type="button" data-copy-target="clash-sub-4" title="复制链接" aria-label="复制链接">Copy</button>
+                </div>
+                <p class="kv-muted">这条是<strong>强制 Clash 格式</strong>的地址：不管客户端是什么，都会返回 Clash 配置。普通那条则按客户端自动判断 —— 如果 Clash Verge 没认出格式，就用这条。</p>
+              </div>
+            </div>
+          </details>
+        </div>
+      </section>
+
+      <details class="advanced-block connection-methods">
+  <summary>Advanced: Individual Protocol URIs</summary>
+  <p class="connection-methods-hint">订阅已经包含下面所有连接。只有客户端不支持订阅、或者想单独测试某一种时才用这里。</p>
+  <div class="connection-method-grid">
+    
+    
+    
+    <article class="connection-method" data-protocol="vless-reality">
+      
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/03d629ca51d577acedab0df5ce393a10/qr.png?p=vless-reality"
+           alt="Primary原始连接二维码" width="128" height="128" loading="lazy">
+      
+      <div class="connection-method-content">
+        <h3>Primary</h3>
+        <span class="connection-method-tech">VLESS &#43; REALITY &#43; Vision</span>
+        
+        <p>平时优先使用。扫码或复制链接，导入这一条连接。</p>
+        
+        
+        <div class="share-line">
+          <input id="node-4-vless-reality" value="vless://8c969882-dc70-4238-8b23-f857c2d8fe7e@panel.example.com:443?encryption=none&amp;flow=xtls-rprx-vision&amp;fp=chrome&amp;pbk=DEMOpubKEYplaceholderDEMOpubKEYplaceholder12&amp;security=reality&amp;sid=a1b2c3d4&amp;sni=www.example-cdn.com&amp;spx=%2F3fbe940622af6da&amp;type=tcp#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E6%97%A5%E5%B8%B8%E8%BF%9E%E6%8E%A5-entry" readonly
+                 aria-label="Primary原始连接链接">
+          <button class="icon-button" type="button" data-copy-target="node-4-vless-reality"
+                  aria-label="复制Primary原始连接">Copy</button>
+        </div>
+        
+      </div>
+    </article>
+    
+    <article class="connection-method" data-protocol="hysteria2">
+      
+      <img class="sub-qr" src="https://panel.example.com:2083/sub/03d629ca51d577acedab0df5ce393a10/qr.png?p=hysteria2"
+           alt="Lossy Network原始连接二维码" width="128" height="128" loading="lazy">
+      
+      <div class="connection-method-content">
+        <h3>Lossy Network</h3>
+        <span class="connection-method-tech">Hysteria2</span>
+        
+        <p>网络丢包、信号不稳时试这个。扫码或复制链接，导入这一条连接。</p>
+        <p class="connection-method-note">需使用支持证书指纹校验的客户端。</p>
+        
+        
+        <div class="share-line">
+          <input id="node-4-hysteria2" value="hysteria2://QhepkmpPkBH5ZUmzGHASXQ@panel.example.com:443?insecure=1&amp;sni=panel.example.com#%F0%9F%87%AF%F0%9F%87%B5%20%E6%97%A5%E6%9C%AC-1%20%C2%B7%20%E5%BC%B1%E7%BD%91%E8%BF%9E%E6%8E%A5-entry" readonly
+                 aria-label="Lossy Network原始连接链接">
+          <button class="icon-button" type="button" data-copy-target="node-4-hysteria2"
+                  aria-label="复制Lossy Network原始连接">Copy</button>
+        </div>
+        
+      </div>
+    </article>
+    
+  </div>
+</details>
+
+      
+    </div>
+
+    <footer class="user-actions">
+      <div class="user-actions-left">
+        <form method="post" action="/users/entry/toggle">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Pause</button>
+        </form>
+        <form method="post" action="/users/entry/reset-traffic"
+              data-confirm="将 entry 的已用流量清零？若因超额被暂停，清零后会自动Resume。">
+          <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+          <button class="button secondary compact" type="submit">Reset Traffic</button>
+        </form>
+      </div>
+      <details class="more-actions">
+        <summary>More</summary>
+        <div class="more-actions-menu">
+          <form method="post" action="/users/entry/rotate"
+                data-confirm="重置后，entry 手上的旧订阅和连接会立刻失效，需要重新发给他。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Subscription</button>
+          </form>
+          <form method="post" action="/users/entry/rotate-guide"
+                data-confirm="更换后，旧Guide Link和Access Code会失效；订阅和 VPN 连接不受影响。确定吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="button secondary compact" type="submit">Rotate Guide Code</button>
+          </form>
+          <form method="post" action="/users/entry/delete"
+                data-confirm="删除后 entry 立刻无法使用，且不能恢复。确定删除吗？">
+            <input type="hidden" name="csrf_token" value="G_t3hz1IhGNpjr2XIkXrnMHuJ_gmPiJ21hcgmjPd-G4">
+            <button class="text-danger" type="submit">Delete User</button>
+          </form>
+        </div>
+      </details>
+    </footer>
+  </details>
+  
+  <p class="card-empty" id="user-filter-empty" hidden>No users match the current filter.</p>
+  </div>
+</section>
+
+  </main>
+
+  <nav class="mobile-nav" aria-label="Mobile Navigation">
+    <a href="./index.html" class="">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="3" width="7.5" height="7.5" rx="2"/>
+        <rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/>
+        <rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/>
+        <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>
+      </svg>
+      <span>Overview</span>
+    </a>
+    <a href="./users.html" class="active" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="9.5" cy="8.5" r="3.5"/>
+        <path d="M3 19.5c0-3.2 2.9-5.5 6.5-5.5s6.5 2.3 6.5 5.5"/>
+        <circle cx="17" cy="9.5" r="2.5"/>
+        <path d="M17.5 14.5c2 .4 3.5 2 3.5 4.5"/>
+      </svg>
+      <span>Users</span>
+    </a>
+    <a href="./egress.html" class="">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M4 8h13m0 0-3.5-3.5M17 8l-3.5 3.5"/>
+        <path d="M20 16H7m0 0 3.5-3.5M7 16l3.5 3.5"/>
+      </svg>
+      <span>Egress</span>
+    </a>
+    <a href="./settings.html" class="">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3"/>
+        <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>
+      </svg>
+      <span>Settings</span>
+    </a>
+  </nav>
+  <div class="sr-only" aria-live="polite" id="live-announcer"></div>
+  <script src="../assets/app.js?v=20261209b"></script>
+  <script src="../assets/demo.js" defer></script>
+</body>
+</html>
