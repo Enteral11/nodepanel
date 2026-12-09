@@ -5,6 +5,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -15,11 +16,13 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Enteral11/nodepanel/internal/brand"
@@ -134,10 +137,117 @@ func printUsage() {
 `, brand.ProductName(), brand.Version, brand.CLIName())
 }
 
+func shouldManageSingbox(flagVal bool) bool {
+	if flagVal || os.Getenv("IVPN_MANAGE_SINGBOX") == "1" {
+		return true
+	}
+	if os.Getenv("IVPN_MANAGE_SINGBOX") == "0" {
+		return false
+	}
+	// Auto-detect Docker / non-systemd Linux containers.
+	if runtime.GOOS == "linux" {
+		if _, err := os.Stat("/run/systemd/system"); err != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func bootstrapManagedContainer(root string, st *store.Store) error {
+	// 1. Ensure web/settings.json exists with login_path, asset_path, panel_port.
+	ws := sysops.ReadWebSettings(root)
+	patch := map[string]any{}
+	if _, ok := ws["login_path"]; !ok || fmt.Sprint(ws["login_path"]) == "" {
+		lp := strings.Trim(strings.TrimSpace(os.Getenv("IVPN_LOGIN_PATH")), "/")
+		if lp == "" {
+			b := make([]byte, 8)
+			_, _ = rand.Read(b)
+			lp = "login-" + hex.EncodeToString(b)
+		}
+		patch["login_path"] = lp
+	}
+	if _, ok := ws["asset_path"]; !ok {
+		b := make([]byte, 16)
+		_, _ = rand.Read(b)
+		patch["asset_path"] = "assets-" + hex.EncodeToString(b)
+	}
+	if _, ok := ws["panel_port"]; !ok {
+		port := 2083
+		if p, err := strconv.Atoi(strings.TrimSpace(os.Getenv("IVPN_PANEL_PORT"))); err == nil && p >= 1 && p <= 65535 {
+			port = p
+		}
+		patch["panel_port"] = port
+	}
+	if len(patch) > 0 {
+		if _, err := sysops.SaveWebSettings(root, patch); err != nil {
+			return err
+		}
+	}
+
+	// 2. Auto-init admin on first container boot.
+	if !st.HasAdmin() {
+		user := strings.TrimSpace(os.Getenv("IVPN_ADMIN_USER"))
+		if user == "" {
+			user = "admin"
+		}
+		pass := strings.TrimSpace(os.Getenv("IVPN_ADMIN_PASSWORD"))
+		if pass == "" {
+			b := make([]byte, 9)
+			_, _ = rand.Read(b)
+			pass = hex.EncodeToString(b)
+		}
+		if err := st.CreateAdmin(user, pass); err != nil {
+			return err
+		}
+		fmt.Printf("============================================================\n")
+		fmt.Printf("NodePanel Docker 首次启动初始化完成\n")
+		fmt.Printf("  登录路径：/%s\n", sysops.LoginPath(root))
+		fmt.Printf("  管理账号：%s\n", user)
+		fmt.Printf("  管理密码：%s\n", pass)
+		fmt.Printf("============================================================\n")
+	}
+
+	// 3. Configure host, REALITY keys, SNI, proxy cert & sing-box config.
+	if envHost := strings.TrimSpace(os.Getenv("IVPN_PUBLIC_HOST")); envHost != "" {
+		if canon, err := sysops.CanonicalPublicHost(envHost); err == nil {
+			_ = st.SetSetting("public_host", canon)
+		}
+	}
+	settings := st.AllSettings()
+	host := strings.TrimSpace(settings["public_host"])
+	if host == "" || host == "SERVER_IP" {
+		if detected := detectPublicIPv4(); detected != "" {
+			host = detected
+			_ = st.SetSetting("public_host", host)
+		}
+	}
+	if err := singbox.EnsureRealityKeys(st); err != nil {
+		return err
+	}
+	if strings.TrimSpace(settings["reality_sni"]) == "" {
+		picked, err := singbox.PickSNI(nil)
+		if err != nil {
+			picked = singbox.FallbackSNI
+			_ = st.SetSettings(map[string]string{"reality_sni": picked, "reality_sni_ok": "0"})
+		} else {
+			_ = st.SetSettings(map[string]string{"reality_sni": picked, "reality_sni_ok": "1"})
+		}
+	}
+	certHost := host
+	if certHost == "" || certHost == "SERVER_IP" {
+		certHost = "localhost"
+	}
+	if err := singbox.EnsureCert(root, certHost); err != nil {
+		return err
+	}
+	return singbox.Apply(root, st, true)
+}
+
 func cmdServe(args []string) error {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	addr := fs.String("addr", "", "监听地址（默认 :panel_port）")
-	plainHTTP := fs.Bool("http", false, "以明文 HTTP 启动（仅限调试/反代）")
+	plainHTTP := fs.Bool("http", false, "以明文 HTTP 启动（仅限调试/反代/Docker）")
+	manageSB := fs.Bool("manage-singbox", false, "在进程内直接托管 sing-box（Docker / 无 systemd 环境）")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -148,6 +258,18 @@ func cmdServe(args []string) error {
 	}
 	defer st.Close()
 
+	managed := !brand.PreviewMode() && shouldManageSingbox(*manageSB)
+	var sup *singbox.Supervisor
+	if managed {
+		sup = singbox.EnableManaged(root)
+		defer singbox.DisableManaged()
+		if err := bootstrapManagedContainer(root, st); err != nil {
+			fmt.Fprintf(os.Stderr, "警告：内置 sing-box 初始化未完成（稍后可在面板首页点击「检查并修复」）：%v\n", err)
+		} else {
+			fmt.Printf("NodePanel 内置 sing-box 进程托管已启动（running=%v）\n", sup.Running())
+		}
+	}
+
 	srv, err := web.NewServer(root, st, brand.PreviewMode())
 	if err != nil {
 		return err
@@ -157,36 +279,43 @@ func cmdServe(args []string) error {
 		listenAddr = fmt.Sprintf("0.0.0.0:%d", sysops.PanelPort(root))
 	}
 
+	stopTick := make(chan struct{})
+	defer close(stopTick)
 	if !brand.PreviewMode() {
 		go func() {
 			ticker := time.NewTicker(time.Minute)
 			defer ticker.Stop()
-			for range ticker.C {
-				singbox.CollectStats(st)
-				resets, _ := st.ProcessMonthlyResets()
-				paused, _ := st.EnforceLimits()
-				if len(resets) > 0 || len(paused) > 0 {
-					_ = singbox.Apply(root, st, true)
-				}
-				settings := st.AllSettings()
-				if len(paused) > 0 {
-					notify.SendAsync(settings, "quota", "用户超限/到期已自动暂停",
-						"受影响用户："+strings.Join(paused, "、"))
-				}
-				if warned, _ := st.CheckQuotaWarnings(); len(warned) > 0 {
-					names := make([]string, 0, len(warned))
-					for _, c := range warned {
-						names = append(names, c.Name)
+			for {
+				select {
+				case <-stopTick:
+					return
+				case <-ticker.C:
+					singbox.CollectStats(st)
+					resets, _ := st.ProcessMonthlyResets()
+					paused, _ := st.EnforceLimits()
+					if len(resets) > 0 || len(paused) > 0 {
+						_ = singbox.Apply(root, st, true)
 					}
-					notify.SendAsync(settings, "quota", "用户流量已达 80% 预警",
-						"接近配额上限的用户："+strings.Join(names, "、"))
-				}
-				if days, notAfter, ok := web.CertDaysRemaining(root); ok && days <= 7 {
-					today := time.Now().Format(store.DateLayout)
-					if settings["cert_warn_day"] != today {
-						_ = st.SetSetting("cert_warn_day", today)
-						notify.SendAsync(settings, "cert", "HTTPS 证书即将到期",
-							fmt.Sprintf("当前面板证书剩余 %d 天（到期日 %s），请检查自动续期状态。", days, notAfter))
+					settings := st.AllSettings()
+					if len(paused) > 0 {
+						notify.SendAsync(settings, "quota", "用户超限/到期已自动暂停",
+							"受影响用户："+strings.Join(paused, "、"))
+					}
+					if warned, _ := st.CheckQuotaWarnings(); len(warned) > 0 {
+						names := make([]string, 0, len(warned))
+						for _, c := range warned {
+							names = append(names, c.Name)
+						}
+						notify.SendAsync(settings, "quota", "用户流量已达 80% 预警",
+							"接近配额上限的用户："+strings.Join(names, "、"))
+					}
+					if days, notAfter, ok := web.CertDaysRemaining(root); ok && days <= 7 {
+						today := time.Now().Format(store.DateLayout)
+						if settings["cert_warn_day"] != today {
+							_ = st.SetSetting("cert_warn_day", today)
+							notify.SendAsync(settings, "cert", "HTTPS 证书即将到期",
+								fmt.Sprintf("当前面板证书剩余 %d 天（到期日 %s），请检查自动续期状态。", days, notAfter))
+						}
 					}
 				}
 			}
@@ -199,19 +328,39 @@ func cmdServe(args []string) error {
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
+
+	// Graceful shutdown on SIGINT / SIGTERM (critical for Docker containers).
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-sigCh
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpSrv.Shutdown(ctx)
+		if sup != nil {
+			sup.Stop()
+		}
+	}()
+
+	var serveErr error
 	if *plainHTTP || brand.PreviewMode() {
-		fmt.Printf("NodePanel Go v%s listening on http://%s%s\n", brand.Version, listenAddr, "/"+sysops.LoginPath(root))
-		return httpSrv.ListenAndServe()
+		fmt.Printf("NodePanel Go v%s listening on http://%s/%s\n", brand.Version, listenAddr, sysops.LoginPath(root))
+		serveErr = httpSrv.ListenAndServe()
+	} else {
+		cert := filepath.Join(root, "web", "panel-cert-current", "fullchain.pem")
+		key := filepath.Join(root, "web", "panel-cert-current", "key.pem")
+		tlsCfg, err := web.NewReloadingTLSConfig(cert, key)
+		if err != nil {
+			return fmt.Errorf("加载 HTTPS 证书失败：%w", err)
+		}
+		httpSrv.TLSConfig = tlsCfg
+		fmt.Printf("NodePanel Go v%s listening on https://%s (TLS hot-reload enabled)\n", brand.Version, listenAddr)
+		serveErr = httpSrv.ListenAndServeTLS("", "")
 	}
-	cert := filepath.Join(root, "web", "panel-cert-current", "fullchain.pem")
-	key := filepath.Join(root, "web", "panel-cert-current", "key.pem")
-	tlsCfg, err := web.NewReloadingTLSConfig(cert, key)
-	if err != nil {
-		return fmt.Errorf("加载 HTTPS 证书失败：%w", err)
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		return nil
 	}
-	httpSrv.TLSConfig = tlsCfg
-	fmt.Printf("NodePanel Go v%s listening on https://%s (TLS hot-reload enabled)\n", brand.Version, listenAddr)
-	return httpSrv.ListenAndServeTLS("", "")
+	return serveErr
 }
 
 func cmdPreview(args []string) error {

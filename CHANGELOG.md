@@ -1,5 +1,23 @@
 # 更新日志
 
+## v2.3.0 (2026-12-09)
+
+Docker 容器内原生 `sing-box` 进程托管（真正开箱即用） + 全站零依赖中英双语界面与国际化英文文档。
+
+### 新增
+
+- **Docker 内置 `sing-box` 进程托管器（`--manage-singbox`）**：
+  - 新增 `internal/singbox/supervisor.go`，在 Docker 或其他无 systemd 的 Linux 环境中自动激活进程内子进程托管（也可通过 `IVPN_MANAGE_SINGBOX=1` 显式控制）。
+  - 容器首次启动自动完成管理员账号初始化（支持 `IVPN_ADMIN_USER` / `IVPN_ADMIN_PASSWORD` / `IVPN_LOGIN_PATH` / `IVPN_PUBLIC_HOST` 环境变量或自动生成并打印）、REALITY 密钥与最优伪装域名探测、代理证书生成与 `sing-box` 拉起。
+  - 面板增删用户或修改配置时直接由 Go 进程平滑重启 `sing-box`，异常崩溃自动退避拉起，容器收到 `SIGTERM` 时优雅关闭 HTTP 服务与 `sing-box` 子进程。
+  - 更新 `Dockerfile`（内置 `HEALTHCHECK` 与 `IVPN_MANAGE_SINGBOX=1`）和 `docker-compose.yml`。
+- **零依赖中 / 英双语界面（i18n）**：
+  - 新增 `internal/web/i18n.go` 与 `/lang/{zh|en}` 切换接口，自动根据浏览器 `Accept-Language` 匹配中文或英文，并在顶栏及登录页提供 Apple 风格 `EN / 中文` 一键切换胶囊（Cookie 持久化）。
+  - 全站页面（概览、用户、中转/落地、设置、登录、两步验证）及前端 `app.js` 动态交互文案（复制反馈、健康自检、实时刷新状态标签）全面双语化。
+- **英文文档与双语在线演示站**：
+  - 新增完整英文文档 [README_EN.md](README_EN.md) 并在 `README.md` 顶部互链。
+  - 在线演示站同步上线英文版（<https://enteral11.github.io/nodepanel/en/>），支持在演示站内实时切换中英文。
+
 ## v2.2.0 (2026-12-09)
 
 全面补齐高频运维体验、两步验证（2FA）、告警通知、Docker 多架构部署与零中断热加载 TLS 工程细节。

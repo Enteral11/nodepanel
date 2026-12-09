@@ -432,3 +432,48 @@ func TestV22TOTP2FALiveAPIHealthCheckPrefixResetAndLogoutAll(t *testing.T) {
 		t.Fatalf("expected old session cookie invalidated (404), got %d", rrAfter.Code)
 	}
 }
+
+func TestV23BilingualI18n(t *testing.T) {
+	srv, _ := setupTestServer(t)
+	cookie, _ := loginCookieAndCSRF(t, srv)
+
+	// 1. Accept-Language: en-US renders English Dashboard automatically
+	reqEn := httptest.NewRequest("GET", "/", nil)
+	reqEn.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	reqEn.AddCookie(cookie)
+	rrEn := httptest.NewRecorder()
+	srv.ServeHTTP(rrEn, reqEn)
+	bodyEn := rrEn.Body.String()
+	if rrEn.Code != http.StatusOK || !strings.Contains(bodyEn, `<html lang="en">`) ||
+		!strings.Contains(bodyEn, "7-Day Traffic Trend") || !strings.Contains(bodyEn, "Health Check") {
+		t.Fatalf("English dashboard rendering failed: code=%d", rrEn.Code)
+	}
+
+	// 2. /lang/en sets cookie and blocks open redirect //evil.com
+	reqSw := httptest.NewRequest("GET", "/lang/en?next=//evil.com", nil)
+	rrSw := httptest.NewRecorder()
+	srv.ServeHTTP(rrSw, reqSw)
+	if rrSw.Code != http.StatusFound || rrSw.Header().Get("Location") == "//evil.com" {
+		t.Fatalf("open redirect not blocked: code=%d loc=%s", rrSw.Code, rrSw.Header().Get("Location"))
+	}
+	var langCookie *http.Cookie
+	for _, c := range rrSw.Result().Cookies() {
+		if strings.HasSuffix(c.Name, "_lang") && c.Value == "en" {
+			langCookie = c
+		}
+	}
+	if langCookie == nil {
+		t.Fatal("missing lang=en cookie after /lang/en")
+	}
+
+	// 3. Settings page renders English when lang=en cookie is present
+	reqSet := httptest.NewRequest("GET", "/settings", nil)
+	reqSet.AddCookie(cookie)
+	reqSet.AddCookie(langCookie)
+	rrSet := httptest.NewRecorder()
+	srv.ServeHTTP(rrSet, reqSet)
+	if !strings.Contains(rrSet.Body.String(), "Two-Factor Authentication (2FA)") ||
+		!strings.Contains(rrSet.Body.String(), "Alerts (Telegram / Webhook)") {
+		t.Fatal("English settings page missing translated headings")
+	}
+}

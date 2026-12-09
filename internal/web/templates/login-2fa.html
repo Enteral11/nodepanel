@@ -6,11 +6,14 @@
   <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex, nofollow">
   <title>两步验证</title>
-  <link rel="stylesheet" href="{{staticPath}}/app.css?v=20261209a">
+  <link rel="stylesheet" href="{{staticPath}}/app.css?v=20261209b">
 </head>
 <body class="login-page">
   <main class="login-shell">
     <form class="login-form" method="post" action="{{.ActionPath}}">
+      <div class="login-lang-row">
+        <a class="lang-switch" href="/lang/{{if .IsEN}}zh{{else}}en{{end}}?next={{urlencode .ActionPath}}">{{if .IsEN}}中文{{else}}EN{{end}}</a>
+      </div>
       <h1>两步验证</h1>
       {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
 
@@ -25,6 +28,6 @@
       <p class="login-hint"><a href="{{.LoginPath}}">← 返回密码登录</a></p>
     </form>
   </main>
-  <script src="{{staticPath}}/app.js?v=20261209a"></script>
+  <script src="{{staticPath}}/app.js?v=20261209b"></script>
 </body>
 </html>

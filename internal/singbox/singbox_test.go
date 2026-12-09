@@ -1,7 +1,10 @@
 package singbox
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/Enteral11/nodepanel/internal/store"
 )
@@ -54,5 +57,44 @@ func TestRenderConfigStackedEgressAndUDPGuard(t *testing.T) {
 	}
 	if !foundUDPReject {
 		t.Fatal("expected UDP reject rule when VLESS uplink is active")
+	}
+}
+
+func TestSupervisorHelperChild(t *testing.T) {
+	if os.Getenv("NP_TEST_HELPER_CHILD") != "1" {
+		return
+	}
+	time.Sleep(30 * time.Second)
+}
+
+func TestSupervisorLifecycle(t *testing.T) {
+	cfgFile := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(cfgFile, []byte(`{}`), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatalf("os.Executable: %v", err)
+	}
+	sup := NewSupervisor(exe, cfgFile)
+	sup.customArgs = []string{"-test.run=^TestSupervisorHelperChild$"}
+	sup.customEnv = []string{"NP_TEST_HELPER_CHILD=1"}
+	t.Cleanup(func() { sup.Stop() })
+
+	if err := sup.Start(); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	if !sup.Running() {
+		t.Fatal("expected supervisor running after Start")
+	}
+	if err := sup.Restart(); err != nil {
+		t.Fatalf("Restart: %v", err)
+	}
+	if !sup.Running() {
+		t.Fatal("expected supervisor running after Restart")
+	}
+	sup.Stop()
+	if sup.Running() {
+		t.Fatal("expected supervisor stopped after Stop")
 	}
 }

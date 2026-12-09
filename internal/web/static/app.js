@@ -1,3 +1,5 @@
+const IS_EN = (document.documentElement.lang || "").toLowerCase().startsWith("en");
+
 function fallbackCopy(value) {
   const area = document.createElement("textarea");
   area.value = value;
@@ -77,11 +79,11 @@ document.querySelectorAll("[data-copy-target]").forEach((button) => {
 
     if (button._copyTimer) window.clearTimeout(button._copyTimer);
 
-    labelTarget.textContent = copied ? "已复制" : "失败";
+    labelTarget.textContent = copied ? (IS_EN ? "Copied" : "已复制") : (IS_EN ? "Failed" : "失败");
     button.classList.toggle("is-copied", copied);
-    button.title = copied ? "已复制" : "复制失败，请手动选中";
+    button.title = copied ? (IS_EN ? "Copied" : "已复制") : (IS_EN ? "Copy failed" : "复制失败，请手动选中");
     if (!hintEl) button.setAttribute("aria-label", button.title);
-    announce(copied ? "已复制到剪贴板" : "复制失败，请手动选中");
+    announce(copied ? (IS_EN ? "Copied to clipboard" : "已复制到剪贴板") : (IS_EN ? "Copy failed" : "复制失败，请手动选中"));
 
     button._copyTimer = window.setTimeout(() => {
       labelTarget.textContent = original;
@@ -130,7 +132,7 @@ document.querySelectorAll("[data-password-toggle]").forEach((button) => {
     if (!input) return;
     const showing = input.type === "password";
     input.type = showing ? "text" : "password";
-    button.textContent = showing ? "隐藏" : "显示";
+    button.textContent = showing ? (IS_EN ? "Hide" : "隐藏") : (IS_EN ? "Show" : "显示");
     button.setAttribute("aria-pressed", showing ? "true" : "false");
   });
 });
@@ -349,7 +351,7 @@ document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((f
     if (btn.dataset.demoHealth === "1") return;
     const orig = btn.textContent;
     btn.disabled = true;
-    btn.textContent = "正在检测…";
+    btn.textContent = IS_EN ? "Checking…" : "正在检测…";
     try {
       const body = new URLSearchParams({ csrf_token: btn.dataset.csrf || "" });
       const res = await fetch("/api/health-check", {
@@ -364,23 +366,23 @@ document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((f
       const items = [
         {
           ok: !!data.running,
-          text: data.running ? "内核运行正常" : "内核未运行",
+          text: data.running ? (IS_EN ? "Core running" : "内核运行正常") : (IS_EN ? "Core stopped" : "内核未运行"),
         },
         {
           ok: !!data.sni_ok,
           text: data.sni_ok
-            ? "伪装域名 " + data.sni_host + " 可达（" + data.sni_ms + " ms）"
-            : "伪装域名 " + data.sni_host + " 握手失败",
+            ? (IS_EN ? "SNI " + data.sni_host + " reachable (" + data.sni_ms + " ms)" : "伪装域名 " + data.sni_host + " 可达（" + data.sni_ms + " ms）")
+            : (IS_EN ? "SNI " + data.sni_host + " handshake failed" : "伪装域名 " + data.sni_host + " 握手失败"),
         },
         {
           ok: !!data.egress_ok,
-          text: data.egress_ok ? "出网策略可达" : "上游代理/落地机不可达",
+          text: data.egress_ok ? (IS_EN ? "Egress reachable" : "出网策略可达") : (IS_EN ? "Upstream egress unreachable" : "上游代理/落地机不可达"),
         },
       ];
       if (data.cert_has_info) {
         items.push({
           ok: data.cert_days > 7,
-          text: "HTTPS 证书剩余 " + data.cert_days + " 天",
+          text: IS_EN ? "HTTPS cert valid for " + data.cert_days + " days" : "HTTPS 证书剩余 " + data.cert_days + " 天",
         });
       }
       items.forEach((it) => {
@@ -390,9 +392,9 @@ document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((f
         box.appendChild(span);
       });
       box.hidden = false;
-      announce("节点连通性自检已完成");
+      announce(IS_EN ? "Health check complete" : "节点连通性自检已完成");
     } catch (_) {
-      box.textContent = "自检请求失败，请稍后重试。";
+      box.textContent = IS_EN ? "Health check failed. Please retry." : "自检请求失败，请稍后重试。";
       box.hidden = false;
     } finally {
       btn.disabled = false;
@@ -417,7 +419,7 @@ document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((f
         if (el && val !== undefined) el.textContent = String(val);
       };
       setTxt("[data-live-clients]", d.client_count);
-      setTxt("[data-live-active]", d.active_count + " 个可用");
+      setTxt("[data-live-active]", d.active_count + (IS_EN ? " active" : " 个可用"));
       setTxt("[data-live-recent]", d.recent_count);
       setTxt("[data-live-traffic]", d.traffic_total);
       setTxt("[data-live-traffic-sub]", "↑ " + d.traffic_uplink + " · ↓ " + d.traffic_downlink);
@@ -435,13 +437,13 @@ document.querySelectorAll("form[data-confirm], form[data-wait-form]").forEach((f
             const badge = document.createElement("span");
             if (!c.enabled) {
               badge.className = "badge muted";
-              badge.textContent = "已暂停";
+              badge.textContent = IS_EN ? "Paused" : "已暂停";
             } else if (c.online) {
               badge.className = "badge ok";
-              badge.textContent = "在线";
+              badge.textContent = IS_EN ? "Online" : "在线";
             } else {
               badge.className = "badge";
-              badge.textContent = "可用";
+              badge.textContent = IS_EN ? "Active" : "可用";
             }
             statusCell.appendChild(badge);
           }

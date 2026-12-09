@@ -3371,6 +3371,44 @@ body.modal-open {
   }
 }
 
+/* v2.3: Bilingual Language Switcher Pill */
+.header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--separator);
+  background: var(--bg-subtle);
+  color: var(--label-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  transition: background-color var(--dur-fast) var(--ease-apple),
+              color var(--dur-fast) var(--ease-apple),
+              border-color var(--dur-fast) var(--ease-apple);
+}
+
+.lang-switch:hover {
+  background: var(--bg-surface);
+  color: var(--label-primary);
+  border-color: var(--border-control);
+}
+
+.login-lang-row {
+  display: flex;
+  justify-content: flex-end;
+  margin: -10px 0 6px;
+}
+
 /* ==========================================================================
    Reduced Motion Accessibility (motion.md & accessibility.md)
    ========================================================================== */

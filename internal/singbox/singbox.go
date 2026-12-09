@@ -531,11 +531,17 @@ func RenderConfig(dataRoot string, settings map[string]string, clients []store.C
 // --- Service Control & Atomic Apply ---
 
 func ServiceRunning() bool {
+	if sup := ActiveSupervisor(); sup != nil {
+		return sup.Running()
+	}
 	code, _, _ := sysops.RunCmd(5*time.Second, "systemctl", "is-active", ServiceName)
 	return code == 0
 }
 
 func RestartService() error {
+	if sup := ActiveSupervisor(); sup != nil {
+		return sup.Restart()
+	}
 	if os.Geteuid() != 0 {
 		_, err := sysops.PrivilegedAction(map[string]any{"action": "restart_singbox"})
 		return err

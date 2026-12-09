@@ -6,6 +6,8 @@
 
 给家人朋友分连接，不需要懂 Linux
 
+**简体中文** · [English](README_EN.md)
+
 [![在线演示](https://img.shields.io/badge/在线演示-立即体验-0071e3)](https://enteral11.github.io/nodepanel/)
 [![许可证](https://img.shields.io/badge/许可证-GPL--3.0-blue)](LICENSE)
 ![系统](https://img.shields.io/badge/系统-Debian%2012%2B%20%7C%20Ubuntu%2022.04%2B-orange)
@@ -139,21 +141,22 @@ bash <(curl -fsSL https://raw.githubusercontent.com/Enteral11/nodepanel/main/ins
 
 **同一条订阅链接通用** —— 客户端自己识别格式，不用分别发。
 
-## Go 单二进制架构与 Docker 部署（v2.2）
+## Go 单二进制架构与 Docker 开箱部署（v2.3）
 
-NodePanel 采用 **纯 Go 静态单二进制架构**（`CGO_ENABLED=0`），将 Web 面板、CLI、最小权限 root helper、Apple Design 前端资源与纯 Go SQLite 全部打包为单个可执行文件：
+NodePanel 采用 **纯 Go 静态单二进制架构**（`CGO_ENABLED=0`），将 Web 面板、CLI、最小权限 root helper、内置 `sing-box` 进程托管器、Apple Design 中英双语前端与纯 Go SQLite 全部打包为单个可执行文件：
 
 - **零 Python / venv / pip 依赖**：`install-webui.sh` 直接下载并校验 `nodepanel-linux-{amd64|arm64}`，彻底告别 128MB/256MB 小内存 VPS 装机与更新 OOM
-- **常驻内存 ~15–25MB**：启动耗时毫秒级，HTTPS 证书支持零中断热加载，完全兼容 v1.x/v2.x 的 `panel.db` 数据库与现有订阅链接
-- **Docker Compose 多架构支持**：提供 [Dockerfile](Dockerfile) 与 [docker-compose.yml](docker-compose.yml)，Actions 自动推送 `linux/amd64` 与 `linux/arm64` 镜像至 GHCR
+- **Docker 开箱即用托管 `sing-box`**：内置 `--manage-singbox` 子进程守护（容器内自动激活），首次启动自动初始化账号、REALITY 密钥与证书，面板改配置即时平滑重启内核，无需 systemd
+- **原生中英双语界面**：按浏览器语言自动识别，并支持顶栏 `EN / 中文` 一键切换，配套英文文档 [README_EN.md](README_EN.md)
 
 ```bash
 # 方式一：本地编译并启动演示预览（自动创建临时演示数据）
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o nodepanel ./cmd/nodepanel
 ./nodepanel preview --addr 127.0.0.1:18443
 
-# 方式二：Docker Compose 一键启动
+# 方式二：Docker Compose 开箱即用（自动托管 sing-box）
 docker compose up -d
+docker compose logs -f nodepanel
 ```
 
 ## 常用命令

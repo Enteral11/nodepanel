@@ -1,7 +1,7 @@
 services:
   nodepanel:
     image: ghcr.io/enteral11/nodepanel:latest
-    # 如需本地源码构建，取消下方注释：
+    # To build locally from source instead, uncomment:
     # build: .
     container_name: nodepanel
     restart: unless-stopped
@@ -9,11 +9,19 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - IVPN_DATA_DIR=/etc/nodepanel
+      - IVPN_MANAGE_SINGBOX=1
+      # Optional: pre-configure public IP/domain, admin credentials & login path on first boot
+      # - IVPN_PUBLIC_HOST=vpn.example.com
+      # - IVPN_ADMIN_USER=admin
+      # - IVPN_ADMIN_PASSWORD=ChangeMe1234
+      # - IVPN_LOGIN_PATH=login-secret
+      # - IVPN_PANEL_PORT=2083
     volumes:
       - nodepanel_data:/etc/nodepanel
-    # 默认 HTTP 监听 2083（适合前面挂 Caddy / Nginx / Cloudflare Tunnel）；
-    # 若直接提供 HTTPS，可挂载证书并改为 ["serve", "--addr", "0.0.0.0:2083"]
-    command: ["serve", "--http", "--addr", "0.0.0.0:2083"]
+    # Runs embedded sing-box supervisor + HTTP panel on :2083 (pair with Caddy / Nginx / Cloudflare Tunnel for HTTPS).
+    # For direct HTTPS inside container, mount fullchain.pem & key.pem under /etc/nodepanel/web/panel-cert-current/
+    # and remove "--http" from the command below.
+    command: ["serve", "--http", "--manage-singbox", "--addr", "0.0.0.0:2083"]
 
 volumes:
   nodepanel_data:

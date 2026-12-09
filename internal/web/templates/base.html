@@ -6,7 +6,7 @@
   <meta name="color-scheme" content="light dark">
   <title>{{block "title" .}}节点面板{{end}}</title>
   <meta name="robots" content="noindex, nofollow">
-  <link rel="stylesheet" href="{{staticPath}}/app.css?v=20261209a">
+  <link rel="stylesheet" href="{{staticPath}}/app.css?v=20261209b">
   {{block "head" .}}{{end}}
 </head>
 <body>
@@ -26,10 +26,13 @@
       <a href="/egress" class="{{if eq .Active "egress"}}active{{end}}"{{if eq .Active "egress"}} aria-current="page"{{end}}>中转/落地</a>
       <a href="/settings" class="{{if eq .Active "settings"}}active{{end}}"{{if eq .Active "settings"}} aria-current="page"{{end}}>设置</a>
     </nav>
-    <form class="logout-form" method="post" action="/logout">
-      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
-      <button class="logout-link" type="submit">退出</button>
-    </form>
+    <div class="header-actions">
+      <a class="lang-switch" href="/lang/{{if .IsEN}}zh{{else}}en{{end}}" title="{{if .IsEN}}切换为中文{{else}}Switch to English{{end}}">{{if .IsEN}}中文{{else}}EN{{end}}</a>
+      <form class="logout-form" method="post" action="/logout">
+        <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+        <button class="logout-link" type="submit">退出</button>
+      </form>
+    </div>
   </header>
 
   <main class="page-shell">
@@ -71,6 +74,6 @@
     </a>
   </nav>
   <div class="sr-only" aria-live="polite" id="live-announcer"></div>
-  <script src="{{staticPath}}/app.js?v=20261209a"></script>
+  <script src="{{staticPath}}/app.js?v=20261209b"></script>
 </body>
 </html>

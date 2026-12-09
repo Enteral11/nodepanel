@@ -108,6 +108,14 @@ func NewRenderer(staticPath string) (*Renderer, error) {
 }
 
 func (r *Renderer) Render(w http.ResponseWriter, status int, name string, data any) {
+	r.RenderWithLang(w, status, name, "zh", data)
+}
+
+func (r *Renderer) RenderWithLang(w http.ResponseWriter, status int, name, lang string, data any) {
+	if m, ok := data.(map[string]any); ok {
+		m["Lang"] = lang
+		m["IsEN"] = lang == "en"
+	}
 	var buf bytes.Buffer
 	var err error
 	if t, ok := r.pages[name]; ok {
@@ -122,7 +130,8 @@ func (r *Renderer) Render(w http.ResponseWriter, status int, name string, data a
 		http.Error(w, "render error: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
+	out := TranslateHTML(buf.String(), lang)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = w.Write(buf.Bytes())
+	_, _ = w.Write([]byte(out))
 }

@@ -163,6 +163,18 @@ func (s *Server) readNotices(r *http.Request) (string, string) {
 	return decode(q.Get("msg")), decode(q.Get("error"))
 }
 
+func (s *Server) render(w http.ResponseWriter, r *http.Request, status int, name string, data map[string]any) {
+	lang := DetectLang(r)
+	if q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("lang"))); q == "en" || q == "zh" {
+		SetLangCookie(w, r, q)
+	}
+	if data == nil {
+		data = map[string]any{}
+	}
+	data["CurrentPath"] = r.URL.RequestURI()
+	s.Renderer.RenderWithLang(w, status, name, lang, data)
+}
+
 func (s *Server) applyConfig() error {
 	if s.Preview {
 		return nil
@@ -245,6 +257,27 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.staticFS.ServeHTTP(w, r)
+		return
+	}
+
+	// Language switcher (cookie-only preference, safe on both public and authenticated pages).
+	if (path == "/lang/en" || path == "/lang/zh") && r.Method == http.MethodGet {
+		lang := strings.TrimPrefix(path, "/lang/")
+		SetLangCookie(w, r, lang)
+		dest := "/"
+		if nxt := strings.TrimSpace(r.URL.Query().Get("next")); strings.HasPrefix(nxt, "/") && !strings.HasPrefix(nxt, "//") {
+			dest = nxt
+		} else if ref := r.Header.Get("Referer"); ref != "" {
+			if u, err := url.Parse(ref); err == nil && strings.HasPrefix(u.Path, "/") && !strings.HasPrefix(u.Path, "//") {
+				dest = u.Path
+				if u.RawQuery != "" {
+					dest += "?" + u.RawQuery
+				}
+			}
+		} else if s.currentSession(r) == nil {
+			dest = s.loginURL()
+		}
+		http.Redirect(w, r, dest, http.StatusFound)
 		return
 	}
 
@@ -436,7 +469,7 @@ func (s *Server) issueSessionCookie(w http.ResponseWriter, r *http.Request, user
 
 func (s *Server) handleLoginGet(w http.ResponseWriter, r *http.Request) {
 	msg, errMsg := s.readNotices(r)
-	s.Renderer.Render(w, http.StatusOK, "login.html", map[string]any{
+	s.render(w, r, http.StatusOK, "login.html", map[string]any{
 		"LoginPath": s.loginURL(),
 		"Msg":       msg,
 		"Error":     errMsg,
@@ -449,7 +482,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	password := r.FormValue("password")
 	ip := clientIP(r)
 	if s.Store.LoginBlocked(ip, LoginWindowSec, LoginMaxIP, LoginMaxGlobal) {
-		s.Renderer.Render(w, http.StatusOK, "login.html", map[string]any{
+		s.render(w, r, http.StatusOK, "login.html", map[string]any{
 			"LoginPath": s.loginURL(),
 			"Error":     fmt.Sprintf("失败次数太多，请 10 分钟后再试。忘记密码可以在服务器上运行 %s reset-password。", brand.CLIName()),
 		})
@@ -469,7 +502,7 @@ func (s *Server) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 			notify.SendAsync(s.Store.AllSettings(), "login_fail", "面板登录失败告警",
 				fmt.Sprintf("来源 IP：%s\n尝试账号：%s\n近 10 分钟内已失败 %d 次", ip, username, fails))
 		}
-		s.Renderer.Render(w, http.StatusOK, "login.html", map[string]any{
+		s.render(w, r, http.StatusOK, "login.html", map[string]any{
 			"LoginPath": s.loginURL(),
 			"Error":     "账号或密码不正确。",
 		})
@@ -521,7 +554,7 @@ func (s *Server) handleLogin2FAGet(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, s.loginURL(), http.StatusFound)
 		return
 	}
-	s.Renderer.Render(w, http.StatusOK, "login-2fa.html", map[string]any{
+	s.render(w, r, http.StatusOK, "login-2fa.html", map[string]any{
 		"ActionPath": s.loginURL() + "/2fa",
 		"LoginPath":  s.loginURL(),
 		"Error":      "",
@@ -536,7 +569,7 @@ func (s *Server) handleLogin2FAPost(w http.ResponseWriter, r *http.Request) {
 	}
 	ip := clientIP(r)
 	if !s.RateLimiter.Allow("2fa", p.Username, ip, 10, 5*time.Minute) {
-		s.Renderer.Render(w, http.StatusTooManyRequests, "login-2fa.html", map[string]any{
+		s.render(w, r, http.StatusTooManyRequests, "login-2fa.html", map[string]any{
 			"ActionPath": s.loginURL() + "/2fa",
 			"LoginPath":  s.loginURL(),
 			"Error":      "验证码尝试过于频繁，请 5 分钟后再试。",
@@ -557,7 +590,7 @@ func (s *Server) handleLogin2FAPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if !valid {
 		s.Store.RecordLogin(p.Username, ip, false)
-		s.Renderer.Render(w, http.StatusUnauthorized, "login-2fa.html", map[string]any{
+		s.render(w, r, http.StatusUnauthorized, "login-2fa.html", map[string]any{
 			"ActionPath": s.loginURL() + "/2fa",
 			"LoginPath":  s.loginURL(),
 			"Error":      "验证码或恢复码不正确，请重试。",
@@ -851,7 +884,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request, sess *S
 
 	msg, errMsg := s.readNotices(r)
 	sniBroken := settings["reality_sni_ok"] == "0"
-	s.Renderer.Render(w, http.StatusOK, "dashboard.html", map[string]any{
+	s.render(w, r, http.StatusOK, "dashboard.html", map[string]any{
 		"Active":          "home",
 		"CSRFToken":       sess.CSRF,
 		"Msg":             msg,
@@ -1134,7 +1167,7 @@ func (s *Server) handleUsersGet(w http.ResponseWriter, r *http.Request, sess *Se
 		})
 	}
 	msg, errMsg := s.readNotices(r)
-	s.Renderer.Render(w, http.StatusOK, "users.html", map[string]any{
+	s.render(w, r, http.StatusOK, "users.html", map[string]any{
 		"Active":    "users",
 		"CSRFToken": sess.CSRF,
 		"Msg":       msg,
@@ -1311,7 +1344,7 @@ func (s *Server) handleUserAction(w http.ResponseWriter, r *http.Request, sess *
 func (s *Server) handleEgressGet(w http.ResponseWriter, r *http.Request, sess *SessionData) {
 	settings := s.Store.AllSettings()
 	msg, errMsg := s.readNotices(r)
-	s.Renderer.Render(w, http.StatusOK, "egress.html", map[string]any{
+	s.render(w, r, http.StatusOK, "egress.html", map[string]any{
 		"Active":       "egress",
 		"CSRFToken":    sess.CSRF,
 		"Msg":          msg,
@@ -1468,7 +1501,7 @@ func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request, sess 
 	if r.URL.Query().Get("totp_setup") == "1" {
 		pendingSecret = settings["totp_pending_secret"]
 	}
-	s.Renderer.Render(w, http.StatusOK, "settings.html", map[string]any{
+	s.render(w, r, http.StatusOK, "settings.html", map[string]any{
 		"Active":            "settings",
 		"CSRFToken":         sess.CSRF,
 		"Msg":               msg,
@@ -1815,7 +1848,7 @@ func (s *Server) handleSettingsServer(w http.ResponseWriter, r *http.Request, se
 			return
 		}
 		auth, _ := sysops.Authority(singbox.PublicHost(s.Store.AllSettings()), reqPort)
-		s.Renderer.Render(w, http.StatusOK, "port-switch.html", map[string]any{
+		s.render(w, r, http.StatusOK, "port-switch.html", map[string]any{
 			"Active":    "settings",
 			"CSRFToken": sess.CSRF,
 			"NewPort":   reqPort,
@@ -1937,7 +1970,7 @@ func (s *Server) handleExportUplink(w http.ResponseWriter, r *http.Request, sess
 		"把下面的参数原样填到入口机的「中转/落地 → 中转落地」里，保存即可生效。",
 		fmt.Sprintf("入口机在本机上的身份是用户 %s：在「用户」页暂停或重置它，入口机会立刻断开。", name),
 	}
-	s.Renderer.Render(w, http.StatusOK, "uplink-export.html", map[string]any{
+	s.render(w, r, http.StatusOK, "uplink-export.html", map[string]any{
 		"Active":     "egress",
 		"CSRFToken":  sess.CSRF,
 		"ClientName": name,
@@ -1963,7 +1996,7 @@ func (s *Server) handleStartUpdate(w http.ResponseWriter, r *http.Request, sess 
 		s.redirectWithMessage(w, r, "/settings", "", "没能启动更新："+err.Error())
 		return
 	}
-	s.Renderer.Render(w, http.StatusOK, "update.html", map[string]any{
+	s.render(w, r, http.StatusOK, "update.html", map[string]any{
 		"Active":    "settings",
 		"CSRFToken": sess.CSRF,
 	})
@@ -2012,7 +2045,7 @@ func (s *Server) handleGuide(w http.ResponseWriter, r *http.Request) {
 		supplied := strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(r.FormValue("code")), " ", ""))
 		expected := s.Signer.GuideCode(client.GuideToken)
 		if subtle.ConstantTimeCompare([]byte(supplied), []byte(expected)) != 1 {
-			s.Renderer.Render(w, http.StatusUnauthorized, "guide-access.html", map[string]any{
+			s.render(w, r, http.StatusUnauthorized, "guide-access.html", map[string]any{
 				"GuidePath": "/guide/" + token,
 				"Error":     "访问码不正确。",
 			})
@@ -2032,7 +2065,7 @@ func (s *Server) handleGuide(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.guideUnlocked(r, token) {
-		s.Renderer.Render(w, http.StatusOK, "guide-access.html", map[string]any{
+		s.render(w, r, http.StatusOK, "guide-access.html", map[string]any{
 			"GuidePath": "/guide/" + token,
 			"Error":     "",
 		})
@@ -2049,7 +2082,7 @@ func (s *Server) handleGuide(w http.ResponseWriter, r *http.Request) {
 		return plats[i].Key == detected && plats[j].Key != detected
 	})
 	su := s.subURL(r, *client)
-	s.Renderer.Render(w, http.StatusOK, "howto.html", map[string]any{
+	s.render(w, r, http.StatusOK, "howto.html", map[string]any{
 		"Client":          client,
 		"SubURL":          su,
 		"DeepLinks":       links.DeepLinks(su),
