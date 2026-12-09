@@ -1,4 +1,4 @@
-/* Bilingual static demo interaction handler for NodePanel v2.3.0 GitHub Pages preview */
+/* Bilingual static demo interaction handler for NodePanel v2.3.1 GitHub Pages preview */
 (function () {
   const isEN = (document.documentElement.lang || "").toLowerCase().startsWith("en");
   const params = new URLSearchParams(window.location.search);
@@ -73,7 +73,7 @@
         return;
       }
       if (action === "/settings/update") {
-        showDemoNotice(isEN ? "Live Demo: Already up to date (v2.3.0 Go)." : "在线演示模式：当前已是最新版本 v2.3.0 (Go)。");
+        showDemoNotice(isEN ? "Live Demo: Already up to date (v2.3.1 Go)." : "在线演示模式：当前已是最新版本 v2.3.1 (Go)。");
         return;
       }
       showDemoNotice(isEN
